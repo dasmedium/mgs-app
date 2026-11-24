@@ -4,3 +4,94 @@
 @media(max-width:560px){.header-inner{padding:15px 16px}.brand-icon{width:39px;height:39px;font-size:25px;border-radius:12px}.brand h1{font-size:20px}.brand span:not(.brand-icon){font-size:11px}.profile-fields{gap:8px}.profile-fields label:first-child{flex:1;min-width:0}.profile-fields label:last-child{width:112px}.input-wrap input{width:100%}.input-wrap,.select-wrap{height:37px}.save-status{text-align:left;font-size:10px}.tab-inner{padding:0 8px}.tabs button{padding:13px 10px 10px;font-size:11px}.content{padding:24px 15px 58px}.intro-row{margin-bottom:22px}.intro-row h2{font-size:28px}.little-star{font-size:45px;margin-right:0}.totals{gap:8px;margin-bottom:31px}.total{padding:13px 11px;gap:8px;min-height:89px;flex-wrap:wrap}.total-icon{width:28px;height:28px;font-size:17px;border-radius:8px}.total strong{font-size:27px}.total>span:last-child{flex-basis:100%;font-size:11px}.section-title h3,.skill-heading h3{font-size:18px}.section-title>span{font-size:10px}.event-card{padding:16px}.recent{padding:18px 16px}.event-hero{padding:16px 12px;gap:9px}.event-hero-icon{width:43px;height:43px;font-size:22px}.event-hero h2{font-size:22px}.event-hero .ring{width:55px!important;height:55px!important}.event-hero .ring-inside{font-size:17px}.skill-heading{display:block}.filter-button{margin-top:12px}.category-title h3{font-size:17px}.skill-card{padding:13px}.drawing,.write-drawing{width:96px;height:72px}.skill-top{gap:9px}.skill-info h4{font-size:13px}.skill-label{font-size:9px}.skill-note{font-size:10px}.sign-grid{gap:2px;grid-template-columns:repeat(10,minmax(30px,1fr))}.grid-heading{font-size:9px}.grid-heading small{font-size:7px}.mark-box{min-height:32px}.mark-box span{font-size:7px}.footer{padding:24px 15px}.footer-inner{display:block}.footer-buttons{margin-top:16px}.source-note{margin-top:21px}}
 @media(max-width:350px){.content{padding-left:9px;padding-right:9px}.skill-card{padding:9px}.sign-grid{gap:1px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Status controls and computed levels use the binder's existing palette and type. */
+.profile-fields{align-items:flex-start;gap:18px}
+.gymnast-profile{min-width:0;max-width:340px}
+.gymnast-profile .input-wrap input{width:100%}
+.date-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.profile-date{width:100%;min-width:0;height:37px;border:1px solid #dce2e5;border-radius:9px;background:#fdfdfc;color:#192c46;padding:5px 7px;font-size:12px;font-weight:800}
+.age-summary{max-width:340px;font-size:11px;color:#6d7989;line-height:1.5;margin:7px 0 0}
+.coach-profile{width:180px;flex:none}
+.coach-button{margin-top:10px;min-height:38px;width:100%;border:1px solid #dce3e1;background:#f6f8f6;border-radius:9px;padding:7px 9px;color:#536777;font-size:11px;font-weight:900;text-align:left}
+.coach-button.unlocked{color:#167448;background:#dff4e8;border-color:#2fb36d}
+.save-status{margin-top:0}
+.totals{grid-template-columns:repeat(3,minmax(0,1fr))}
+.total{gap:12px;padding:19px 18px}
+.total-blue{background:#e4eefc;color:#28568e}
+.event-levels{display:block;font-size:12px;font-weight:700;margin:7px 0 4px;line-height:1.5}
+.age-waiting{display:block;color:#7b6a49;font-size:11px}
+.overview-age{display:block;margin-top:7px;font-size:11px;line-height:1.5;color:#7b6a49}
+.event-arrow{flex:none}
+.ladder-track{position:relative;display:block}
+.ladder-track span{position:absolute;bottom:0;left:0}
+.ladder-track .ladder-practicing{background:#f9df9f}
+.ladder-track .ladder-competing{background:var(--accent)}
+.ladder-step.competing-level{border:2px solid #192c46;padding:2px 0}
+.ladder-step.practicing-level{border:2px dashed #c58a18;padding:2px 0}
+.ladder-step.too-young .ladder-track{background:repeating-linear-gradient(135deg,#e0e3e4 0,#e0e3e4 3px,#f2f3f3 3px,#f2f3f3 7px)}
+.level-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.level-badge{font-size:12px;font-weight:900;line-height:1.5;border-radius:7px;padding:5px 9px}
+.practicing-badge{background:#fff1d8;color:#8a5710}
+.competing-badge{background:color-mix(in srgb,var(--accent) 13%,white);color:var(--accent)}
+.age-badge{background:#f6f3eb;color:#7b6a49;font-size:11px}
+.level-explanation{color:#69798a;font-size:12px;line-height:1.7;margin:14px 3px 20px;max-width:78ch}
+.event-hero>div:nth-child(2){min-width:0}
+.checklist-card{background:#fff;border:1px solid #e6eae9;border-radius:15px;padding:21px;margin-top:18px}
+.checklist-header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.checklist-header h3{font-size:18px;font-weight:800;letter-spacing:-.025em;margin:0 0 7px}
+.checklist-header h3 strong{font-weight:900}
+.checklist-header p{color:#69798a;font-size:12px;line-height:1.6;margin:0}
+.checklist-header p strong{color:#192c46}
+.checklist-group{margin-top:20px}
+.checklist-group h4{font-size:12px;color:#536777;margin:0 0 9px}
+.checklist-group ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.checklist-item{display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.checklist-icon{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;font-weight:900;background:#edf0ef;color:#7c8c98}
+.checklist-comp .checklist-icon{background:#dff4e8;color:#167448}
+.checklist-prac .checklist-icon{background:#fff1d8;color:#8a5710}
+.checklist-learn .checklist-icon{background:#e4eefc;color:#28568e}
+.checklist-none{color:#8a969e}
+.checklist-card .rough-note{margin:18px 0 0;line-height:1.6;align-items:flex-start}
+.rough-note svg{flex:none;margin-top:2px}
+.age-note{font-size:12px;line-height:1.6;color:#7b6a49;background:#fff9ef;border-radius:8px;padding:10px 12px;margin:15px 0 0}
+tr.focus-row>th,tr.focus-row>td,td.focus-row{background:color-mix(in srgb,var(--accent) 9%,white)}
+tr.focus-row>th{box-shadow:inset 3px 0 var(--accent)}
+tr.age-ineligible>th,tr.age-ineligible>td,.chart-table .age-ineligible{color:#8c969c;background:#f0f1f1}
+tr.age-ineligible.focus-row>th{box-shadow:inset 3px 0 var(--accent)}
+.status-control{margin-top:12px}
+.status-level{font-size:11px;font-weight:900;color:#536777;margin:0 0 6px}
+.status-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.status-button{border:1px solid #dce2e3;background:#fff;border-radius:7px;min-height:40px;padding:6px 3px;color:#536777;font-size:11px;font-weight:900;line-height:1.3}
+.status-button:hover{border-color:#8a9ba9}
+.status-none.active{background:#e9edea;border-color:#c9d0cd;color:#4e6272}
+.status-learn.active{background:#8fb8ee;border-color:#8fb8ee;color:#193d6b}
+.status-prac.active{background:#f2b134;border-color:#f2b134;color:#4d350f}
+.status-comp.active{background:#2fb36d;border-color:#2fb36d;color:#123e27}
+.status-detail{color:#7c8c98;font-size:11px;line-height:1.5;margin:7px 0 0}
+.status-detail.approved{color:#168450;font-weight:800}
+.inline-error{font-size:12px;color:#b44332;margin:8px 0;font-weight:800}
+.modal-actions{flex-wrap:wrap;align-items:center}
+.modal-actions .remove-button{margin:0;padding:10px 3px}
+@media(max-width:840px){.gymnast-profile{flex:1;max-width:none}.age-summary{max-width:none}}
+@media(max-width:560px){
+  .profile-fields{flex-wrap:wrap;gap:12px}
+  .gymnast-profile{flex-basis:100%}
+  .profile-fields label:first-child,.profile-fields label:last-child{width:auto;min-width:0}
+  .coach-profile{width:100%}
+  .coach-profile label{flex:none!important;width:112px!important}
+  .coach-button{width:auto;margin-top:8px;min-height:37px}
+  .total{padding:12px 10px;gap:8px;align-content:center}
+  .total-icon{width:25px;height:25px;font-size:15px}
+  .total strong{font-size:25px}
+  .total>span:last-child{font-size:10px}
+  .event-levels{font-size:11px}
+  .event-hero{flex-wrap:wrap}
+  .event-hero>div:nth-child(2){flex-basis:calc(100% - 65px)}
+  .event-hero>.ring{display:none}
+  .checklist-card{padding:16px 13px}
+  .checklist-header h3{font-size:17px}
+  .checklist-header p{font-size:11px}
+  .status-button{font-size:10px;min-height:42px}
+  .section-title{gap:10px}
+}

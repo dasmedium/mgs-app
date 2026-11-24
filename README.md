@@ -12,6 +12,36 @@ Open **http://localhost:8080**. To stop: `docker compose down`. The port is boun
 
 Data is saved in **your browser's localStorage**, not inside the Docker container. Rebuilding/removing the container does not remove your browser data as long as you keep the same URL and browser profile. Use **Back up** to download JSON before clearing browser data or switching devices; use **Restore** on the other device.
 
+## Skill statuses and coach mode
+
+Each skill is Not started, Learning, Practicing, or Competing. Prescribed vaults
+have a separate status for each level where they count; other skills share one
+status across levels. Not started is represented by no saved status entry.
+
+Anyone can set Learning or Practicing. Approving a skill for competition, editing
+its approval, or moving it away from Competing requires coach mode. Set a
+4–12 digit coach PIN, then sign in for a fixed 15-minute session. Use the header
+button to lock early. Reloading or restoring a backup also locks coach mode.
+The PIN is **a speed bump, not real security**: browser data and backups can be
+edited, and there is no account or server-side access control.
+
+Only a SHA-256 hash of `nga-tracker:` followed by the PIN is saved, never the PIN.
+Browsers without `crypto.subtle` use a simple string hash prefixed with `d`.
+That fallback is deliberately weak. HTTPS or localhost is recommended for
+SHA-256 support. Coach mode is not saved in backups.
+
+Event levels are calculated from the skill checklists. The overall **Competing
+level** selector only supplies a focus level when no checklist is complete.
+Practicing levels are not age-limited. Competing levels are capped using the
+gymnast's completed age on the first meet date, or today if no meet is entered.
+No birthday means age eligibility is not checked.
+
+The local storage key is `gym-signoff-v1`. On first load, old per-level sign-offs
+are migrated automatically, including data under the previous
+`nga-mens-skills-v1` key. Legacy marks and the old key are retained; new changes
+update only the new status model. Old JSON backups can also be restored.
+This version has no cloud sync.
+
 ## Run without Docker
 
 ```sh
