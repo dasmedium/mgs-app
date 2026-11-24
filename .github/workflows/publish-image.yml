@@ -1,0 +1,128 @@
+name: Test, scan and publish image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: ghcr.io/dasmedium/mgs-app
+
+jobs:
+  test-build-scan-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies and run checks
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npm audit --audit-level=high
+          sh -n scripts/start-web.sh scripts/healthcheck.sh
+
+      - name: Verify OCI labels match the runtime contract
+        run: |
+          python3 -m pip install PyYAML
+          python3 scripts/render-contract-labels.py --check
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build image locally for checks (not published)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          build-args: GIT_REVISION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start image and verify the web app in Chromium
+        run: |
+          docker run -d --name mgs-browser-test -p 127.0.0.1:8080:8080 "${IMAGE_NAME}:${GITHUB_SHA}"
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/healthz
+          npx playwright install --with-deps chromium --only-shell
+          npm run test:browser
+
+      - name: Stop test container
+        if: always()
+        run: docker rm -f mgs-browser-test 2>/dev/null || true
+
+      - name: Scan image before publication
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Publish scanned immutable tags and record digest
+        id: publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          tag="${IMAGE_NAME}:v${version}-${GITHUB_SHA:0:12}"
+          docker tag "${IMAGE_NAME}:${GITHUB_SHA}" "$tag"
+          docker push "$tag"
+          docker push "${IMAGE_NAME}:${GITHUB_SHA}" | tee /tmp/mgs-push-output
+          digest="$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' /tmp/mgs-push-output | tail -1)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::GHCR did not report a valid image digest"
+            exit 1
+          fi
+          echo "image=${IMAGE_NAME}@${digest}" >> "$GITHUB_OUTPUT"
+          echo "Published scanned image: \`${IMAGE_NAME}@${digest}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  release-pr:
+    needs: test-build-scan-publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_MGMT_ONBOARDED == 'true'
+    uses: dasmedium/vps-mgmt/.github/workflows/create-release-pr.yml@2724d590189373e71a7428b5e5c7cc7642e1a49a
+    with:
+      app: gymnastics-skills
+      image: ${{ needs.test-build-scan-publish.outputs.image }}
+      release_ref: ${{ github.sha }}
+      build_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      notes: "Stateless browser-only tracker; no server-side data migration."
+    secrets:
+      token: ${{ secrets.VPS_MGMT_RELEASE_TOKEN }}

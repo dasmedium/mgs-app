@@ -1,0 +1,26 @@
+app: gymnastics-skills
+image: ghcr.io/dasmedium/mgs-app
+source: https://github.com/dasmedium/mgs-app
+env:
+  - name: PORT
+    type: int
+    optional: false
+    secret: false
+    description: HTTP port for the unprivileged static web server.
+secrets: []
+ports:
+  - container: 8080
+    protocol: tcp
+healthcheck:
+  test: ["CMD", "/usr/local/bin/healthcheck"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 10s
+volumes: []
+resources:
+  cpus: "0.5"
+  memory: "128M"
+run_user: 101
+migrations:
+  run_on_deploy: false

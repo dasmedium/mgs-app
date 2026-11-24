@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const browser = await chromium.launch({ headless: true })
+const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true })
+const page = await context.newPage()
+const errors = []
+page.on('pageerror', error => errors.push(error.message))
+try {
+  await page.goto(process.env.APP_URL || 'http://localhost:8080', { waitUntil: 'networkidle' })
+  assert.equal(await page.title(), 'My Gymnastics Skills')
+  await page.getByLabel('Gymnast’s name').fill('Test Gymnast')
+  await page.getByLabel('My level').selectOption('4')
+  await page.getByRole('button', { name: /Floor Exercise/ }).first().click()
+  const skill = page.locator('.skill-card').filter({ hasText: 'Front handspring' }).first()
+  await skill.getByRole('button', { name: /Front handspring, 4N, Competition-ready/ }).click()
+  await page.getByRole('dialog').getByLabel('Coach’s initials').fill('AB')
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign off' }).click()
+  assert.match(await skill.locator('.mark-box.signed.cr').first().getAttribute('aria-label'), /signed/)
+  await page.reload({ waitUntil: 'networkidle' })
+  assert.equal(await page.getByLabel('Gymnast’s name').inputValue(), 'Test Gymnast')
+  await page.getByRole('button', { name: 'Overview' }).click()
+  assert.equal(await page.locator('.recent li').count(), 1)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Back up' }).click()
+  ])
+  assert.match(download.suggestedFilename(), /^gymnastics-skills-backup-/)
+  const backup = JSON.parse(await (await import('node:fs/promises')).readFile(await download.path(), 'utf8'))
+  assert.equal(backup.name, 'Test Gymnast')
+  await page.getByLabel('Gymnast’s name').fill('Changed')
+  await page.locator('input[type="file"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('dialog').getByRole('button', { name: 'Restore backup' }).click()
+  assert.equal(await page.getByLabel('Gymnast’s name').inputValue(), 'Test Gymnast')
+  await page.getByRole('button', { name: /Floor Exercise/ }).first().click()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), '390px viewport has horizontal overflow')
+  const box = skill.locator('.mark-box').last()
+  const width = await box.evaluate(el => el.getBoundingClientRect().width)
+  assert.ok(width >= 30, `sign-off targets are ${width}px wide`)
+  if (process.env.SCREENSHOT_PATH) await page.screenshot({ path: process.env.SCREENSHOT_PATH, fullPage: true })
+  await page.waitForFunction(() => navigator.serviceWorker?.controller !== null, { timeout: 10000 })
+  await page.reload({ waitUntil: 'networkidle' })
+  await context.setOffline(true)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  assert.equal(await page.title(), 'My Gymnastics Skills')
+  assert.deepEqual(errors, [])
+  console.log('Browser smoke passed: mobile, sign-off, persistence, backup/restore, offline.')
+} finally {
+  await browser.close()
+}

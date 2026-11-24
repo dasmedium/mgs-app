@@ -1,0 +1,10 @@
+node_modules
+dist
+*.tsbuildinfo
+.git
+*.log
+.DS_Store
+.github
+deploy
+README.md
+compose.yaml
