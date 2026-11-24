@@ -116,7 +116,7 @@ jobs:
 
   release-pr:
     needs: test-build-scan-publish
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_MGMT_ONBOARDED == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: dasmedium/vps-mgmt/.github/workflows/create-release-pr.yml@2724d590189373e71a7428b5e5c7cc7642e1a49a
     with:
       app: gymnastics-skills

@@ -45,8 +45,14 @@ Image rollback does not roll back browser localStorage. Export a JSON backup
 before moving to a different origin (for example, a new hostname), since
 browser storage is origin-specific.
 
-The release-PR job is gated on repository variable `VPS_MGMT_ONBOARDED=true`.
-Only enable it after the infrastructure onboarding bundle is merged and
-provisioned, and configure a fine-grained `VPS_MGMT_RELEASE_TOKEN` scoped to
-`dasmedium/vps-mgmt` (Contents and Pull requests: read/write). The token must
-not have VPS access or merge privileges.
+Every successful push to `main` that publishes a new image also proposes a
+release PR in `dasmedium/vps-mgmt` through its reusable workflow. The proposal
+changes only that app's `image` and `release_ref`; a human reviews and merges
+it, and the reconciler then deploys the pinned digest. Pull requests and manual
+dispatches build and scan but never propose a release.
+
+Proposal creation uses a fine-grained `VPS_MGMT_RELEASE_TOKEN` repository secret
+scoped to `dasmedium/vps-mgmt` (Contents and Pull requests: read/write, 90-day
+expiry). The token must not have VPS access or merge privileges. Raise the
+reusable workflow pin in `.github/workflows/publish-image.yml` deliberately when
+`dasmedium/vps-mgmt`'s `create-release-pr.yml` changes.
