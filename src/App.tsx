@@ -475,6 +475,7 @@ function PinModal({ pinHash, remote = false, hasRemotePin = true, close, signedI
 
 function AuthModal({ close, signedIn }: { close: () => void; signedIn: (account: Account) => void }) {
   const [mode, setMode] = useState<'sign-in' | 'register'>('sign-in')
+  const [role, setRole] = useState<'parent' | 'coach'>('parent')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
@@ -492,7 +493,7 @@ function AuthModal({ close, signedIn }: { close: () => void; signedIn: (account:
     try {
       const result = mode === 'sign-in'
         ? await signIn(email, password)
-        : await registerAccount({ email, password, username, firstName, lastInitial, dob, roles: ['parent'], ...(pin ? { pin } : {}) })
+        : await registerAccount({ email, password, username, firstName, lastInitial, dob, roles: [role], ...(pin ? { pin } : {}) })
       signedIn(result.account)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not connect to the account service.')
@@ -505,18 +506,26 @@ function AuthModal({ close, signedIn }: { close: () => void; signedIn: (account:
     <div className="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onKeyDown={event => trapDialogKeys(event, close)}>
       <button className="modal-close" aria-label="Close" onClick={close}><X size={19}/></button>
       <span className="modal-symbol" style={{ background: '#e7f1ff', color: '#3569b8' }}>↗</span>
-      <h2 id="auth-title">{mode === 'sign-in' ? 'Sign in to sync' : 'Create a family account'}</h2>
-      <p className="modal-subtitle">Your progress stays available on this device, and your account keeps it with your family.</p>
+      <h2 id="auth-title">{mode === 'sign-in' ? 'Sign in to sync' : role === 'coach' ? 'Create a coach account' : 'Create a family account'}</h2>
+      <p className="modal-subtitle">{mode === 'sign-in'
+        ? 'Your progress stays available on this device, and your account keeps it with your family.'
+        : role === 'coach'
+          ? 'A coach sees a gymnast only after that gymnast’s guardian links you.'
+          : 'Your progress stays available on this device, and your account keeps it with your family.'}</p>
        <form onSubmit={submit}>
+        {mode === 'register' && <div className="role-choice" role="group" aria-label="Account type">
+          <button type="button" className={role === 'parent' ? 'selected' : ''} aria-pressed={role === 'parent'} onClick={() => setRole('parent')}>Parent / Guardian</button>
+          <button type="button" className={role === 'coach' ? 'selected' : ''} aria-pressed={role === 'coach'} onClick={() => setRole('coach')}>Coach</button>
+        </div>}
         {mode === 'register' && <div className="auth-grid">
           <label className="field">First name <input required value={firstName} onChange={event => setFirstName(event.target.value)} /></label>
           <label className="field">Last initial <input required maxLength={1} value={lastInitial} onChange={event => setLastInitial(event.target.value)} /></label>
           <label className="field auth-wide">Birthday <input required type="date" value={dob} onChange={event => setDob(event.target.value)} /></label>
-           <label className="field auth-wide">Username <span className="field-hint">3–24 lowercase letters, numbers, or underscores; no hyphens.</span><input required autoCapitalize="none" pattern="[a-z][a-z0-9_]{2,23}" title="Use 3–24 lowercase letters, numbers, or underscores, starting with a letter." value={username} onChange={event => setUsername(event.target.value)} placeholder="your_family_name" /></label>
+           <label className="field auth-wide">Username <span className="field-hint">3–24 lowercase letters, numbers, or underscores; no hyphens.</span><input required autoCapitalize="none" pattern="[a-z][a-z0-9_]{2,23}" title="Use 3–24 lowercase letters, numbers, or underscores, starting with a letter." value={username} onChange={event => setUsername(event.target.value)} placeholder={role === 'coach' ? 'your_coach_name' : 'your_family_name'} /></label>
         </div>}
         <label className="field">Email <input required type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
         <label className="field">Password <input required type="password" minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} /></label>
-        {mode === 'register' && <label className="field">Signing PIN <span className="field-hint">Optional for now; you can add it later.</span><input type="password" inputMode="numeric" minLength={4} maxLength={12} value={pin} onChange={event => setPin(event.target.value)} /></label>}
+        {mode === 'register' && <label className="field">Signing PIN <span className="field-hint">{role === 'coach' ? 'Used to edit notes and co-sign skills. You can add it later.' : 'Optional for now; you can add it later.'}</span><input type="password" inputMode="numeric" minLength={4} maxLength={12} value={pin} onChange={event => setPin(event.target.value)} /></label>}
         {error && <p className="inline-error" role="alert">{error}</p>}
         <div className="modal-actions"><button type="submit" disabled={busy} className="button primary">{busy ? 'Working…' : mode === 'sign-in' ? 'Sign in' : 'Create account'}</button><button type="button" className="button secondary" onClick={close}>Cancel</button></div>
       </form>

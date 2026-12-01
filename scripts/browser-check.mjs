@@ -256,24 +256,31 @@ try {
    await authPage.close()
    assert.deepEqual(authErrors, [])
 
-   // Coach accounts land on a coach-specific empty state, with no family-only controls.
+   // Coach signup is available in the UI and lands on a coach-specific empty state.
    const coachTag = `coach${Date.now().toString(36)}`
-   const coachRegistration = await fetch(`${origin}/v1/auth/register`, {
-     method: 'POST',
-     headers: { 'Content-Type': 'application/json' },
-     body: JSON.stringify({
-       email: `${coachTag}@example.com`, password: 'correct-horse-battery', username: coachTag,
-       firstName: 'Coach', lastInitial: 'C', dob: '1990-01-01', roles: ['coach'], pin: '4321',
-     }),
-   })
-   assert.equal(coachRegistration.status, 201)
-   const coachToken = (await coachRegistration.json()).token
    const coachContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
-   await coachContext.addInitScript(token => sessionStorage.setItem('mgs-api-session-v1', token), coachToken)
    const coachPage = await coachContext.newPage()
    const coachErrors = []
    coachPage.on('pageerror', error => coachErrors.push(error.message))
    await coachPage.goto(url, { waitUntil: 'networkidle' })
+   await coachPage.getByRole('button', { name: 'Sign in to create a synced profile', exact: true }).click()
+   const coachDialog = coachPage.getByRole('dialog')
+   await coachDialog.getByRole('button', { name: 'Need an account? Create one', exact: true }).click()
+   await coachDialog.getByRole('button', { name: 'Coach', exact: true }).click()
+   await coachDialog.getByRole('heading', { name: 'Create a coach account', exact: true }).waitFor()
+   assert.match(await coachDialog.innerText(), /guardian links you/)
+   await coachDialog.getByLabel('First name', { exact: true }).fill('Coach')
+   await coachDialog.getByLabel('Last initial', { exact: true }).fill('C')
+   await coachDialog.getByLabel('Birthday', { exact: true }).fill('1990-01-01')
+   await coachDialog.getByLabel('Username').fill(coachTag)
+   await coachDialog.getByLabel('Email', { exact: true }).fill(`${coachTag}@example.com`)
+   await coachDialog.getByLabel('Password', { exact: true }).fill('correct-horse-battery')
+   await coachDialog.getByLabel('Signing PIN').fill('4321')
+   await coachDialog.getByRole('button', { name: 'Create account', exact: true }).click()
+   await coachPage.getByText('COACH ACCOUNT', { exact: true }).waitFor()
+   const coachToken = await coachPage.evaluate(() => sessionStorage.getItem('mgs-api-session-v1'))
+   const coachIdentity = await (await fetch(`${origin}/v1/me`, { headers: { Authorization: `Bearer ${coachToken}` } })).json()
+   assert.deepEqual(coachIdentity.account.roles, ['coach'])
    await coachPage.getByText('COACH ACCOUNT', { exact: true }).waitFor()
    await coachPage.getByRole('heading', { name: 'No linked gymnasts yet', exact: true }).waitFor()
    assert.match(await coachPage.locator('.account-start').innerText(), /Ask a family to share a coach invitation/)
