@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "baseUrl": "../..",
+    "paths": {
+      "@mgs/gymnastics": ["packages/gymnastics/src/index.ts"],
+      "@mgs/contracts": ["packages/contracts/src/index.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}

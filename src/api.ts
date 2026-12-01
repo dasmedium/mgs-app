@@ -1,0 +1,302 @@
+import type { ChildDashboardResponse } from '@mgs/contracts'
+
+export type Account = {
+  id: string
+  email: string
+  username: string
+  firstName: string
+  lastInitial: string
+  dob: string
+  displayCode: string
+  roles: Array<'parent' | 'coach'>
+}
+
+export type ChildProfile = {
+  id: string
+  displayCode: string
+  firstName: string
+  lastInitial: string
+  dob?: string
+  avatarKey: string
+  mode: 'rec' | 'competitive'
+  pendingMode: 'rec' | 'competitive' | null
+  division: 'boys' | 'girls' | 'all'
+  curriculumKey: string
+  access: 'guardian' | 'coach' | 'child'
+}
+
+export type ProgressEntry = {
+  skillKey: string
+  stage: 'learn' | 'prac' | 'comp'
+  signedAt: string | null
+  signedBy: { username: string | null } | null
+  legacy: boolean
+  sourceMode: 'rec' | 'competitive' | null
+  version: number
+  updatedAt: string
+}
+
+export type GoalEntry = {
+  slot: number
+  text: string
+  version: number
+  updatedAt: string
+}
+
+export type NoteEntry = {
+  skillKey: string
+  body: string
+  legacy: boolean
+  sourceMode: 'rec' | 'competitive' | null
+  author: { username: string }
+  lastEditedBy: { username: string } | null
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+
+export type InboxItem = {
+  id: string
+  type: string
+  childId: string
+  child: { firstName: string; lastInitial: string }
+  refType: string
+  refId: string
+  createdAt: string
+  readAt: string | null
+}
+
+type ErrorPayload = { error?: { code?: string; message?: string } }
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code?: string
+
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+const tokenKey = 'mgs-api-session-v1'
+const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
+export function apiToken() {
+  return sessionStorage.getItem(tokenKey) ?? localStorage.getItem(tokenKey)
+}
+
+function saveToken(token: string) {
+  sessionStorage.setItem(tokenKey, token)
+  localStorage.removeItem(tokenKey)
+}
+
+export function clearApiToken() {
+  sessionStorage.removeItem(tokenKey)
+  localStorage.removeItem(tokenKey)
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  headers.set('Accept', 'application/json')
+  if (init.body !== undefined) headers.set('Content-Type', 'application/json')
+  const token = apiToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...init,
+    cache: 'no-store',
+    headers,
+    credentials: 'include',
+  })
+  const text = await response.text()
+  let payload: unknown
+  try { payload = text ? JSON.parse(text) : undefined } catch { payload = undefined }
+  if (!response.ok) {
+    const error = (payload ?? {}) as ErrorPayload
+    throw new ApiError(response.status, error.error?.message ?? `Request failed (${response.status}).`, error.error?.code)
+  }
+  return payload as T
+}
+
+export async function me() {
+  return request<{
+    account: Account
+    hasPin: boolean
+    session: { childProfileId: string | null }
+    child?: ChildProfile
+  }>('/v1/me')
+}
+
+export async function signIn(email: string, password: string) {
+  const result = await request<{ token: string; account: Account }>('/v1/auth/sign-in', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  })
+  saveToken(result.token)
+  return result
+}
+
+export async function adultUnlock(pin: string) {
+  const result = await request<{ token: string; expiresAt: string; account: Account }>('/v1/auth/adult-unlock', {
+    method: 'POST',
+    body: JSON.stringify({ pin }),
+  })
+  saveToken(result.token)
+  return result
+}
+
+export async function register(input: {
+  email: string
+  password: string
+  username: string
+  firstName: string
+  lastInitial: string
+  dob: string
+  roles: Array<'parent' | 'coach'>
+  pin?: string
+}) {
+  const result = await request<{ token: string; account: Account }>('/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+  saveToken(result.token)
+  return result
+}
+
+export async function signOut() {
+  const token = apiToken()
+  try { await request('/v1/auth/sign-out', { method: 'POST' }) } finally {
+    if (apiToken() === token) clearApiToken()
+  }
+}
+
+export async function setAccountPin(password: string, pin: string) {
+  return request<{ hasPin: boolean }>('/v1/me/pin', {
+    method: 'PUT',
+    body: JSON.stringify({ password, pin }),
+  })
+}
+
+export async function children() {
+  return request<{ children: ChildProfile[] }>('/v1/children')
+}
+
+export async function createChild(input: {
+  firstName: string
+  lastInitial: string
+  dob: string
+  division: 'boys' | 'girls' | 'all'
+  avatarKey: string
+}) {
+  return request<{ child: ChildProfile }>('/v1/children', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export async function startChildSession(childId: string) {
+  const result = await request<{ token: string; expiresAt: string; child: ChildProfile }>(
+    `/v1/children/${encodeURIComponent(childId)}/session`,
+    { method: 'POST' },
+  )
+  saveToken(result.token)
+  return result
+}
+
+export async function progress(childId: string) {
+  return request<{
+    mode: 'rec' | 'competitive'
+    pendingMode: 'rec' | 'competitive' | null
+    entries: ProgressEntry[]
+  }>(`/v1/children/${encodeURIComponent(childId)}/progress`)
+}
+
+export async function childDashboard(childId: string) {
+  return request<ChildDashboardResponse>(`/v1/children/${encodeURIComponent(childId)}/dashboard`)
+}
+
+export async function goals(childId: string) {
+  return request<{ goals: GoalEntry[] }>(`/v1/children/${encodeURIComponent(childId)}/goals`)
+}
+
+export async function saveGoal(childId: string, slot: number, text: string, version?: number) {
+  return request<{ goal: GoalEntry }>(`/v1/children/${encodeURIComponent(childId)}/goals/${slot}`, {
+    method: 'PUT',
+    body: JSON.stringify({ text, ...(version === undefined ? {} : { version }) }),
+  })
+}
+
+export async function deleteGoal(childId: string, slot: number, version?: number) {
+  return request<{ deleted: boolean }>(`/v1/children/${encodeURIComponent(childId)}/goals/${slot}`, {
+    method: 'DELETE',
+    body: JSON.stringify(version === undefined ? {} : { version }),
+  })
+}
+
+export async function notes(childId: string) {
+  return request<{ notes: NoteEntry[] }>(`/v1/children/${encodeURIComponent(childId)}/notes`)
+}
+
+export async function saveNote(childId: string, skillKey: string, body: string, options: {
+  pin?: string
+  version?: number
+  mode?: 'edit' | 'replace'
+} = {}) {
+  return request<{ note: NoteEntry }>(
+    `/v1/children/${encodeURIComponent(childId)}/skills/${encodeURIComponent(skillKey)}/note`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        body,
+        ...(options.pin ? { pin: options.pin } : {}),
+        ...(options.version === undefined ? {} : { version: options.version }),
+        ...(options.mode ? { mode: options.mode } : {}),
+      }),
+    },
+  )
+}
+
+export async function deleteNote(childId: string, skillKey: string, pin: string, version?: number) {
+  return request<{ deleted: boolean }>(
+    `/v1/children/${encodeURIComponent(childId)}/skills/${encodeURIComponent(skillKey)}/note`,
+    {
+      method: 'DELETE',
+      body: JSON.stringify({ pin, ...(version === undefined ? {} : { version }) }),
+    },
+  )
+}
+
+export async function inbox() {
+  return request<{ items: InboxItem[]; unread: number }>('/v1/inbox')
+}
+
+export async function markInboxRead(id: string) {
+  return request<{ read: boolean }>(`/v1/inbox/${encodeURIComponent(id)}/read`, { method: 'POST' })
+}
+
+export async function markAllInboxRead() {
+  return request<{ read: boolean }>('/v1/inbox/read-all', { method: 'POST' })
+}
+
+export async function setProgress(childId: string, skillKey: string, stage: 'learn' | 'prac' | null, version?: number) {
+  return request<{ entry: ProgressEntry | null }>(
+    `/v1/children/${encodeURIComponent(childId)}/progress/${encodeURIComponent(skillKey)}`,
+    { method: 'PUT', body: JSON.stringify({ stage, ...(version === undefined ? {} : { version }) }) },
+  )
+}
+
+export async function signSkill(childId: string, skillKey: string, pin: string) {
+  return request<{ entry: ProgressEntry }>(
+    `/v1/children/${encodeURIComponent(childId)}/skills/${encodeURIComponent(skillKey)}/sign`,
+    { method: 'POST', body: JSON.stringify({ pin }) },
+  )
+}
+
+export async function revokeSkill(childId: string, skillKey: string, pin: string, stage: 'learn' | 'prac' | null, version?: number) {
+  return request<{ entry: ProgressEntry | null }>(
+    `/v1/children/${encodeURIComponent(childId)}/skills/${encodeURIComponent(skillKey)}/revoke`,
+    { method: 'POST', body: JSON.stringify({ pin, stage, ...(version === undefined ? {} : { version }) }) },
+  )
+}

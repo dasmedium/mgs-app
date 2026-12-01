@@ -10,7 +10,12 @@ docker compose up --build -d
 
 Open **http://localhost:8080**. To stop: `docker compose down`. The port is bound to localhost only; to open the app on another device on your network, change `127.0.0.1:8080:8080` in `compose.yaml` to `8080:8080` and use your computer's LAN address. Only do this on a trusted network.
 
-Data is saved in **your browser's localStorage**, not inside the Docker container. Rebuilding/removing the container does not remove your browser data as long as you keep the same URL and browser profile. Use **Back up** to download JSON before clearing browser data or switching devices; use **Restore** on the other device.
+The Docker deployment includes the web app, API, and PostgreSQL database. Account-backed
+family profiles and signed progress are stored in PostgreSQL; the Compose volume keeps
+the database when containers are rebuilt. Guest profiles remain local to the browser
+and are clearly marked **Local only**. Use **Back up** and **Restore** only for guest
+profiles; signed-in profiles use the account API and are not stored in the browser's
+service-worker cache.
 
 ## Skill statuses and coach mode
 
@@ -18,12 +23,15 @@ Each skill is Not started, Learning, Practicing, or Competing. Prescribed vaults
 have a separate status for each level where they count; other skills share one
 status across levels. Not started is represented by no saved status entry.
 
-Anyone can set Learning or Practicing. Approving a skill for competition, editing
-its approval, or moving it away from Competing requires coach mode. Set a
-4–12 digit coach PIN, then sign in for a fixed 15-minute session. Use the header
-button to lock early. Reloading or restoring a backup also locks coach mode.
-The PIN is **a speed bump, not real security**: browser data and backups can be
-edited, and there is no account or server-side access control.
+For a guest profile, anyone can set Learning or Practicing. Approving a skill for
+competition, editing its approval, or moving it away from Competing requires local
+coach mode. Set a 4–12 digit coach PIN, then sign in for a fixed 15-minute session.
+The PIN is **a speed bump, not real security** for guest profiles: browser data and
+backups can be edited.
+
+For an account-backed profile, signed progress is controlled by the API. Adult
+approval uses the account signing PIN, and child sessions cannot approve skills,
+manage profiles, or access sibling data.
 
 Only a SHA-256 hash of `nga-tracker:` followed by the PIN is saved, never the PIN.
 Browsers without `crypto.subtle` use a simple string hash prefixed with `d`.
@@ -40,7 +48,8 @@ The local storage key is `gym-signoff-v1`. On first load, old per-level sign-off
 are migrated automatically, including data under the previous
 `nga-mens-skills-v1` key. Legacy marks and the old key are retained; new changes
 update only the new status model. Old JSON backups can also be restored.
-This version has no cloud sync.
+Account-backed profiles sync through the API. Authenticated API responses are
+network-only in the service worker; private account data is not available offline.
 
 ## Run without Docker
 
@@ -49,7 +58,10 @@ npm ci
 npm run dev
 ```
 
-Open the address Vite prints (usually `http://localhost:5173`). Note that browser storage is specific to the URL, so `localhost:5173` and `localhost:8080` do not share sign-offs. Use Back up/Restore to move them.
+Open the address Vite prints (usually `http://localhost:5173`). The Vite server
+proxies `/v1` to `http://localhost:3001`; start the API and PostgreSQL separately
+when developing the account-backed flow. Guest browser storage is specific to the
+URL, so `localhost:5173` and `localhost:8080` do not share guest sign-offs.
 
 ## Checks
 
@@ -69,11 +81,11 @@ deployment, domain, TLS, and resource decisions live only in `dasmedium/vps-mgmt
 `deploy/manifest.yaml` mirrors the Docker image labels; CI verifies the two
 match. CI cannot access the VPS and cannot deploy it.
 
-The app has no database, server-side sign-offs, workers, migrations, secret
-files, or persistent server volumes. `PORT` is the only runtime setting.
-Image rollback does not roll back browser localStorage. Export a JSON backup
-before moving to a different origin (for example, a new hostname), since
-browser storage is origin-specific.
+The production image serves the web client; the API requires PostgreSQL and runs
+its migrations when `AUTO_MIGRATE` is enabled. Configure database credentials,
+session settings, allowed web origins, and secure cookies through the API
+environment. Guest browser storage remains origin-specific; account-backed data
+is not rolled back by changing the web image.
 
 Every successful push to `main` that publishes a new image also proposes a
 release PR in `dasmedium/vps-mgmt` through its reusable workflow. The proposal

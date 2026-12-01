@@ -1,0 +1,86 @@
+import type { FastifyInstance } from 'fastify'
+import { resolveSession } from '../auth'
+import { AppError } from '../errors'
+import { stringParam } from '../http'
+import { notFound } from '../errors'
+import type { Deps } from '../auth'
+
+type InboxRow = {
+  id: string
+  adult_recipient_id: string | null
+  child_recipient_id: string | null
+  child_id: string
+  type: string
+  ref_type: string
+  ref_id: string
+  created_at: string
+  read_at: string | null
+  first_name: string
+  last_initial: string
+}
+
+const inboxView = (row: InboxRow) => ({
+  id: row.id,
+  type: row.type,
+  childId: row.child_id,
+  child: { firstName: row.first_name, lastInitial: row.last_initial },
+  refType: row.ref_type,
+  refId: row.ref_id,
+  createdAt: row.created_at,
+  readAt: row.read_at,
+})
+
+export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
+  app.get('/v1/inbox', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
+    const recipient = ctx.childProfileId ?? ctx.account.id
+    const rows = await deps.db.query<InboxRow>(
+      `SELECT i.*, cp.first_name, cp.last_initial FROM inbox_items i
+         JOIN child_profiles cp ON cp.id = i.child_id
+        WHERE ${column} = $1
+        ORDER BY i.created_at DESC
+        LIMIT 100`,
+      [recipient],
+    )
+    const unread = rows.rows.filter(row => !row.read_at).length
+    return { items: rows.rows.map(inboxView), unread }
+  })
+
+  app.post('/v1/inbox/:id/read', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    const id = stringParam((req.params as { id: string }).id, 'inbox id')
+    const column = ctx.childProfileId ? 'child_recipient_id' : 'adult_recipient_id'
+    const recipient = ctx.childProfileId ?? ctx.account.id
+    const updated = await deps.db.query(
+      `UPDATE inbox_items SET read_at = COALESCE(read_at, $3) WHERE id = $1 AND ${column} = $2`,
+      [id, recipient, deps.now().toISOString()],
+    )
+    if (!updated.rowCount) throw notFound('That notification was not found.')
+    return { read: true }
+  })
+
+  app.post('/v1/inbox/read-all', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    const column = ctx.childProfileId ? 'child_recipient_id' : 'adult_recipient_id'
+    const recipient = ctx.childProfileId ?? ctx.account.id
+    const now = deps.now().toISOString()
+    await deps.db.query(`UPDATE inbox_items SET read_at = $2 WHERE ${column} = $1 AND read_at IS NULL`, [recipient, now])
+    return { read: true }
+  })
+
+  app.get('/v1/inbox/:id', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    const id = stringParam((req.params as { id: string }).id, 'inbox id')
+    const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
+    const recipient = ctx.childProfileId ?? ctx.account.id
+    const rows = await deps.db.query<InboxRow>(
+      `SELECT i.*, cp.first_name, cp.last_initial FROM inbox_items i
+         JOIN child_profiles cp ON cp.id = i.child_id
+        WHERE i.id = $1 AND ${column} = $2`,
+      [id, recipient],
+    )
+    if (!rows.rows[0]) throw new AppError(404, 'not_found', 'That notification was not found.')
+    return { item: inboxView(rows.rows[0]) }
+  })
+}

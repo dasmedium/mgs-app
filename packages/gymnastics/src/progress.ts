@@ -1,5 +1,5 @@
 import { type EventData, type Skill } from './data'
-import { status, statusValue, today, type State } from './state'
+import { status, statusValue, today, type ProgressState } from './core'
 
 export const minAge = (level: number) => level + 4
 export function eligibilityDate(dob: string, level: number) {
@@ -8,7 +8,7 @@ export function eligibilityDate(dob: string, level: number) {
   const date = new Date(y, month - 1, day)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
-export function ageEligibility(state: Pick<State, 'dob' | 'meet'>, currentDate = today()) {
+export function ageEligibility(state: { dob: string; meet: string }, currentDate = today()) {
   const date = state.meet || currentDate
   if (!state.dob) return { age: null, max: 10, date }
   const [y, m, d] = state.dob.split('-').map(Number), [ry, rm, rd] = date.split('-').map(Number)
@@ -22,11 +22,11 @@ export type Checklist = {
   level: number; groups: ChecklistGroup[]; items: ChecklistItem[]
   total: number; ready: number; practicing: number; percent: number; practicingPercent: number
 }
-const displayName = (state: State, skill: Skill) => state.text[skill.id]?.n?.trim() || skill.name
+const displayName = (state: Pick<ProgressState, 'text'>, skill: Skill) => state.text[skill.id]?.n?.trim() || skill.name
 export const superSkillMax = (level: number) => Math.max(0, 10 - level)
 
 /** A single checklist drives both level qualification and every progress display. */
-export function checklist(state: State, event: EventData, level: number): Checklist {
+export function checklist(state: ProgressState, event: EventData, level: number): Checklist {
   const value = (skill: Skill) => statusValue(status(state, skill, level))
   const ranked = (skills: Skill[]) => skills.filter(s => value(s) > 0).sort((a, b) => value(b) - value(a))
   const item = (skill: Skill): ChecklistItem => ({ label: displayName(state, skill), skill, value: value(skill) })
@@ -84,11 +84,11 @@ export function checklist(state: State, event: EventData, level: number): Checkl
   return { level, groups, items, total, ready, practicing, percent: total ? Math.round(100 * ready / total) : 0, practicingPercent: total ? Math.round(100 * practicing / total) : 0 }
 }
 
-export function eventProgress(state: State, event: EventData, currentDate = today()) {
+export function eventProgress(state: ProgressState, event: EventData, currentDate = today()) {
   const levels = Array.from({ length: 10 }, (_, i) => checklist(state, event, i + 1))
   const practicing = levels.filter(c => c.total > 0 && c.practicing === c.total).at(-1)?.level ?? 0
   const skillsReady = levels.filter(c => c.total > 0 && c.ready === c.total).at(-1)?.level ?? 0
-  const eligible = ageEligibility(state, currentDate)
+  const eligible = ageEligibility({ dob: state.dob ?? '', meet: state.meet ?? '' }, currentDate)
   const competing = Math.min(skillsReady, eligible.max)
   const focus = practicing > competing ? practicing : practicing || competing ? Math.min(10, Math.max(practicing, competing) + 1) : state.level || 1
   return { levels, practicing, competing, skillsReady, eligible, focus, current: levels[focus - 1], top: practicing === 10 }

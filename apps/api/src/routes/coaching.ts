@@ -1,0 +1,425 @@
+import type { FastifyInstance } from 'fastify'
+import {
+  coachCategorySchema, coachDescriptionSchema, coachGroupSchema, confirmCoachSchema,
+  createInvitationSchema, rosterMembershipSchema,
+} from '@mgs/contracts'
+import type { ChildRow } from '../authorization'
+import { addInbox, childAccess, childView, loadChild, requireGuardian } from '../authorization'
+import { requireRole, resolveSession } from '../auth'
+import { AppError, conflict, isUniqueViolation, notFound } from '../errors'
+import { parse, stringParam } from '../http'
+import { newId, token as randomToken } from '../ids'
+import { sha256 } from '../security'
+import type { Deps } from '../auth'
+
+type InvitationRow = {
+  id: string
+  child_id: string
+  created_by: string
+  token_hash: string
+  target_email: string | null
+  created_at: string
+  expires_at: string
+  redeemed_at: string | null
+  redeemed_by: string | null
+  revoked_at: string | null
+}
+
+async function findInvitation(deps: Deps, rawToken: string) {
+  const result = await deps.db.query<InvitationRow>(
+    `SELECT * FROM coach_invitations WHERE token_hash = $1 AND revoked_at IS NULL`,
+    [sha256(rawToken)],
+  )
+  const invitation = result.rows[0]
+  if (!invitation) throw notFound('That invitation link is not valid.')
+  if (invitation.expires_at <= deps.now().toISOString()) throw new AppError(410, 'invitation_expired', 'That invitation has expired.')
+  if (invitation.redeemed_at) throw conflict('invitation_used', 'That invitation has already been used.')
+  return invitation
+}
+
+async function activeLink(db: import('../db').Db, childId: string, coachId: string) {
+  const result = await db.query(
+    `SELECT 1 FROM coach_links WHERE child_id = $1 AND coach_account_id = $2 AND status = 'active' AND revoked_at IS NULL`,
+    [childId, coachId],
+  )
+  return result.rows.length > 0
+}
+
+async function ensureRoster(deps: Deps, coachId: string) {
+  const existing = await deps.db.query(`SELECT 1 FROM coach_categories WHERE coach_account_id = $1 LIMIT 1`, [coachId])
+  if (existing.rows.length) return
+  const now = deps.now().toISOString()
+  for (const name of ['Team', 'Rec']) {
+    try {
+      await deps.db.query(
+        `INSERT INTO coach_categories (id, coach_account_id, name, is_default, created_at) VALUES ($1, $2, $3, 1, $4)`,
+        [newId(), coachId, name, now],
+      )
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error
+    }
+  }
+}
+
+export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
+  app.post('/v1/children/:id/invitations', async (req, reply) => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'parent')
+    const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
+    requireGuardian(access)
+    const input = parse(createInvitationSchema, req.body)
+    const raw = randomToken()
+    const now = deps.now()
+    const expiresAt = new Date(now.getTime() + deps.config.invitationTtlMs).toISOString()
+    const id = newId()
+    await deps.db.query(
+      `INSERT INTO coach_invitations (id, child_id, created_by, token_hash, target_email, created_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, access.child.id, ctx.account.id, sha256(raw), input.targetEmail ?? null, now.toISOString(), expiresAt],
+    )
+    reply.status(201)
+    return {
+      invitation: {
+        id,
+        token: raw,
+        deepLink: `${deps.config.appLinkBase}/${raw}`,
+        expiresAt,
+        targeted: !!input.targetEmail,
+      },
+    }
+  })
+
+  app.get('/v1/invitations/:token', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    const invitation = await findInvitation(deps, stringParam((req.params as { token: string }).token, 'invitation token'))
+    const child = await loadChild(deps.db, invitation.child_id)
+    const canRedeem = ctx.roles.includes('coach') && (!invitation.target_email || invitation.target_email === ctx.account.email)
+    return {
+      invitation: {
+        child: {
+          firstName: child.first_name,
+          lastInitial: child.last_initial,
+          mode: child.mode,
+          division: child.division,
+        },
+        expiresAt: invitation.expires_at,
+        targeted: !!invitation.target_email,
+        canRedeem,
+      },
+    }
+  })
+
+  app.post('/v1/invitations/:token/redeem', async (req, reply) => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const invitation = await findInvitation(deps, stringParam((req.params as { token: string }).token, 'invitation token'))
+    if (invitation.target_email && invitation.target_email !== ctx.account.email) {
+      throw new AppError(403, 'invitation_not_for_you', 'This invitation was sent to another coach.')
+    }
+    const existing = await deps.db.query<{ status: string }>(
+      `SELECT status FROM coach_links WHERE child_id = $1 AND coach_account_id = $2`,
+      [invitation.child_id, ctx.account.id],
+    )
+    const current = existing.rows[0]
+    if (current?.status === 'active') return { status: 'active' }
+    if (current?.status === 'pending') throw conflict('approval_pending', 'A parent still needs to confirm this link.')
+
+    const status = invitation.target_email ? 'active' : 'pending'
+    const now = deps.now().toISOString()
+    await deps.db.transaction(async tx => {
+      const claimed = await tx.query<InvitationRow>(
+        `UPDATE coach_invitations
+            SET redeemed_at = $2, redeemed_by = $3
+          WHERE id = $1
+            AND redeemed_at IS NULL
+            AND revoked_at IS NULL
+            AND expires_at > $4
+          RETURNING *`,
+        [invitation.id, now, ctx.account.id, now],
+      )
+      if (!claimed.rowCount) throw conflict('invitation_used', 'That invitation has already been used.')
+      if (current) {
+        await tx.query(
+          `UPDATE coach_links SET status = $3, invited_by = $4, confirmed_at = $5, revoked_at = NULL, created_at = $6
+            WHERE child_id = $1 AND coach_account_id = $2`,
+          [invitation.child_id, ctx.account.id, status, invitation.created_by, status === 'active' ? now : null, now],
+        )
+      } else {
+        await tx.query(
+          `INSERT INTO coach_links (child_id, coach_account_id, status, private_description, invited_by, created_at, confirmed_at)
+           VALUES ($1, $2, $3, '', $4, $5, $6)`,
+          [invitation.child_id, ctx.account.id, status, invitation.created_by, now, status === 'active' ? now : null],
+        )
+      }
+      if (status === 'pending') {
+        const guardians = await tx.query<{ account_id: string }>(`SELECT account_id FROM guardian_links WHERE child_id = $1`, [invitation.child_id])
+        for (const guardian of guardians.rows) {
+          await addInbox(tx, {
+            adultRecipientId: guardian.account_id,
+            childId: invitation.child_id,
+            type: 'coach_link_requested',
+            refType: 'coach_link',
+            refId: ctx.account.id,
+            now,
+          })
+        }
+      }
+    })
+    reply.status(201)
+    return { status }
+  })
+
+  app.post('/v1/children/:id/coaches/:accountId/confirm', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'parent')
+    const params = req.params as { id: string; accountId: string }
+    const access = await childAccess(deps.db, ctx, stringParam(params.id, 'child id'))
+    requireGuardian(access)
+    const coachId = stringParam(params.accountId, 'coach id')
+    parse(confirmCoachSchema, { accountId: coachId })
+    const now = deps.now().toISOString()
+    const updated = await deps.db.query(
+      `UPDATE coach_links SET status = 'active', confirmed_at = $3 WHERE child_id = $1 AND coach_account_id = $2 AND status = 'pending'`,
+      [access.child.id, coachId, now],
+    )
+    if (!updated.rowCount) throw notFound('That pending coach link was not found.')
+    await addInbox(deps.db, {
+      adultRecipientId: coachId,
+      childId: access.child.id,
+      type: 'coach_link_confirmed',
+      refType: 'coach_link',
+      refId: access.child.id,
+      now,
+    })
+    return { status: 'active' }
+  })
+
+  app.get('/v1/children/:id/coaches', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'parent')
+    const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
+    requireGuardian(access)
+    const rows = await deps.db.query<{
+      coach_account_id: string; status: string; created_at: string; username: string;
+      first_name: string; last_initial: string; display_code: string
+    }>(
+      `SELECT cl.coach_account_id, cl.status, cl.created_at, a.username, a.first_name, a.last_initial, a.display_code
+         FROM coach_links cl JOIN accounts a ON a.id = cl.coach_account_id
+        WHERE cl.child_id = $1 AND cl.revoked_at IS NULL
+        ORDER BY cl.created_at`,
+      [access.child.id],
+    )
+    return {
+      coaches: rows.rows.map(row => ({
+        accountId: row.coach_account_id,
+        username: row.username,
+        firstName: row.first_name,
+        lastInitial: row.last_initial,
+        displayCode: row.display_code,
+        status: row.status,
+        linkedAt: row.created_at,
+      })),
+    }
+  })
+
+  app.delete('/v1/children/:id/coaches/:accountId', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'parent')
+    const params = req.params as { id: string; accountId: string }
+    const access = await childAccess(deps.db, ctx, stringParam(params.id, 'child id'))
+    requireGuardian(access)
+    const coachId = stringParam(params.accountId, 'coach id')
+    const now = deps.now().toISOString()
+    const updated = await deps.db.query(
+      `UPDATE coach_links SET status = 'revoked', revoked_at = $3 WHERE child_id = $1 AND coach_account_id = $2 AND status <> 'revoked'`,
+      [access.child.id, coachId, now],
+    )
+    if (!updated.rowCount) throw notFound('That coach link was not found.')
+    await addInbox(deps.db, {
+      adultRecipientId: coachId,
+      childId: access.child.id,
+      type: 'coach_link_revoked',
+      refType: 'coach_link',
+      refId: access.child.id,
+      now,
+    })
+    return { status: 'revoked' }
+  })
+
+  app.get('/v1/coach/children', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const rows = await deps.db.query<ChildRow & { private_description: string }>(
+      `SELECT cp.*, cl.private_description FROM coach_links cl
+         JOIN child_profiles cp ON cp.id = cl.child_id
+        WHERE cl.coach_account_id = $1 AND cl.status = 'active' AND cl.revoked_at IS NULL AND cp.archived_at IS NULL
+        ORDER BY cp.first_name`,
+      [ctx.account.id],
+    )
+    return {
+      children: rows.rows.map(row => childView({
+        child: row, guardian: false, coach: true, coachDescription: row.private_description, viaChildSession: false,
+      }, ctx)),
+    }
+  })
+
+  app.patch('/v1/coach/children/:childId', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const childId = stringParam((req.params as { childId: string }).childId, 'child id')
+    if (!await activeLink(deps.db, childId, ctx.account.id)) throw notFound('That linked child was not found.')
+    const input = parse(coachDescriptionSchema, req.body)
+    await deps.db.query(
+      `UPDATE coach_links SET private_description = $3 WHERE child_id = $1 AND coach_account_id = $2`,
+      [childId, ctx.account.id, input.description],
+    )
+    return { description: input.description }
+  })
+
+  app.delete('/v1/coach/children/:childId', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const childId = stringParam((req.params as { childId: string }).childId, 'child id')
+    const now = deps.now().toISOString()
+    const updated = await deps.db.query(
+      `UPDATE coach_links SET status = 'revoked', revoked_at = $3 WHERE child_id = $1 AND coach_account_id = $2 AND status <> 'revoked'`,
+      [childId, ctx.account.id, now],
+    )
+    if (!updated.rowCount) throw notFound('That linked child was not found.')
+    return { status: 'revoked' }
+  })
+
+  app.get('/v1/coach/roster', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    await ensureRoster(deps, ctx.account.id)
+    const categories = await deps.db.query<{ id: string; name: string; is_default: number }>(
+      `SELECT id, name, is_default FROM coach_categories WHERE coach_account_id = $1 ORDER BY is_default DESC, name`,
+      [ctx.account.id],
+    )
+    const groups = await deps.db.query<{ id: string; category_id: string; name: string }>(
+      `SELECT g.id, g.category_id, g.name FROM coach_groups g
+         JOIN coach_categories c ON c.id = g.category_id
+        WHERE c.coach_account_id = $1 ORDER BY g.name`,
+      [ctx.account.id],
+    )
+    const members = await deps.db.query<{
+      group_id: string; child_id: string; first_name: string; last_initial: string;
+      display_code: string; avatar_key: string
+    }>(
+      `SELECT m.group_id, cp.id AS child_id, cp.first_name, cp.last_initial, cp.display_code, cp.avatar_key
+         FROM coach_group_members m
+         JOIN coach_groups g ON g.id = m.group_id
+         JOIN coach_categories c ON c.id = g.category_id
+         JOIN coach_links cl ON cl.child_id = m.child_id AND cl.coach_account_id = $1
+            AND cl.status = 'active' AND cl.revoked_at IS NULL
+         JOIN child_profiles cp ON cp.id = m.child_id AND cp.archived_at IS NULL
+        WHERE c.coach_account_id = $1
+        ORDER BY cp.first_name`,
+      [ctx.account.id],
+    )
+    return {
+      categories: categories.rows.map(category => ({
+        id: category.id,
+        name: category.name,
+        isDefault: Number(category.is_default) === 1,
+        groups: groups.rows.filter(group => group.category_id === category.id).map(group => ({
+          id: group.id,
+          name: group.name,
+          children: members.rows.filter(member => member.group_id === group.id).map(member => ({
+            id: member.child_id,
+            firstName: member.first_name,
+            lastInitial: member.last_initial,
+            displayCode: member.display_code,
+            avatarKey: member.avatar_key,
+          })),
+        })),
+      })),
+    }
+  })
+
+  app.post('/v1/coach/categories', async (req, reply) => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const input = parse(coachCategorySchema, req.body)
+    const count = await deps.db.query<{ count: number }>(`SELECT COUNT(*)::int AS count FROM coach_categories WHERE coach_account_id = $1`, [ctx.account.id])
+    if (Number(count.rows[0].count) >= 20) throw conflict('roster_limit', 'A coach can have up to 20 categories.')
+    const id = newId()
+    try {
+      await deps.db.query(
+        `INSERT INTO coach_categories (id, coach_account_id, name, is_default, created_at) VALUES ($1, $2, $3, 0, $4)`,
+        [id, ctx.account.id, input.name, deps.now().toISOString()],
+      )
+    } catch (error) {
+      if (isUniqueViolation(error)) throw conflict('category_exists', 'That category already exists.')
+      throw error
+    }
+    reply.status(201)
+    return { category: { id, name: input.name, isDefault: false, groups: [] } }
+  })
+
+  app.delete('/v1/coach/categories/:id', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const id = stringParam((req.params as { id: string }).id, 'category id')
+    const deleted = await deps.db.query(
+      `DELETE FROM coach_categories WHERE id = $1 AND coach_account_id = $2 AND is_default = 0`,
+      [id, ctx.account.id],
+    )
+    if (!deleted.rowCount) throw notFound('That category was not found or cannot be removed.')
+    return { deleted: true }
+  })
+
+  app.post('/v1/coach/categories/:id/groups', async (req, reply) => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const categoryId = stringParam((req.params as { id: string }).id, 'category id')
+    const owned = await deps.db.query(`SELECT 1 FROM coach_categories WHERE id = $1 AND coach_account_id = $2`, [categoryId, ctx.account.id])
+    if (!owned.rows.length) throw notFound('That category was not found.')
+    const input = parse(coachGroupSchema, req.body)
+    const id = newId()
+    try {
+      await deps.db.query(
+        `INSERT INTO coach_groups (id, category_id, name, created_at) VALUES ($1, $2, $3, $4)`,
+        [id, categoryId, input.name, deps.now().toISOString()],
+      )
+    } catch (error) {
+      if (isUniqueViolation(error)) throw conflict('group_exists', 'That group already exists in this category.')
+      throw error
+    }
+    reply.status(201)
+    return { group: { id, name: input.name, children: [] } }
+  })
+
+  app.delete('/v1/coach/groups/:id', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const id = stringParam((req.params as { id: string }).id, 'group id')
+    const deleted = await deps.db.query(
+      `DELETE FROM coach_groups WHERE id = $1 AND category_id IN (SELECT id FROM coach_categories WHERE coach_account_id = $2)`,
+      [id, ctx.account.id],
+    )
+    if (!deleted.rowCount) throw notFound('That group was not found.')
+    return { deleted: true }
+  })
+
+  app.post('/v1/coach/groups/:id/children', async (req, reply) => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const groupId = stringParam((req.params as { id: string }).id, 'group id')
+    const owned = await deps.db.query(
+      `SELECT 1 FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE g.id = $1 AND c.coach_account_id = $2`,
+      [groupId, ctx.account.id],
+    )
+    if (!owned.rows.length) throw notFound('That group was not found.')
+    const input = parse(rosterMembershipSchema, req.body)
+    if (!await activeLink(deps.db, input.childId, ctx.account.id)) throw notFound('That linked child was not found.')
+    await deps.db.query(
+      `INSERT INTO coach_group_members (group_id, child_id, created_at) VALUES ($1, $2, $3)
+       ON CONFLICT (group_id, child_id) DO NOTHING`,
+      [groupId, input.childId, deps.now().toISOString()],
+    )
+    reply.status(201)
+    return { added: true }
+  })
+
+  app.delete('/v1/coach/groups/:id/children/:childId', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const params = req.params as { id: string; childId: string }
+    const groupId = stringParam(params.id, 'group id')
+    const childId = stringParam(params.childId, 'child id')
+    const removed = await deps.db.query(
+      `DELETE FROM coach_group_members WHERE group_id = $1 AND child_id = $2
+        AND group_id IN (SELECT g.id FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE c.coach_account_id = $3)`,
+      [groupId, childId, ctx.account.id],
+    )
+    if (!removed.rowCount) throw notFound('That group membership was not found.')
+    return { removed: true }
+  })
+}

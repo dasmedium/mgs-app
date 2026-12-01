@@ -1,10 +1,17 @@
 FROM node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY packages/gymnastics/package.json packages/gymnastics/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY apps/api/package.json apps/api/package.json
 RUN npm ci
 COPY index.html tsconfig.json vite.config.ts ./
 COPY public ./public
 COPY src ./src
+COPY packages ./packages
+COPY apps ./apps
+ARG VITE_API_BASE_URL=""
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm test && npm run build
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
@@ -18,8 +25,8 @@ RUN apk add --no-cache --upgrade \
       'brotli-libs=1.2.1-r0' \
       'curl=8.23.0-r0' \
       'libcurl=8.23.0-r0' \
-      'libexpat=2.10.0-r0' \
-      'libxml2=2.13.9-r3' \
+      'libexpat=2.11.0-r0' \
+      'libxml2=2.13.9-r5' \
       'libxslt=1.1.43-r4' \
       'musl=1.2.6-r3' \
       'musl-utils=1.2.6-r3' \

@@ -1,4 +1,4 @@
-import type { Skill } from './data'
+import type { Skill } from '@mgs/gymnastics'
 
 type Pose = { body?: number; arms?: [number, number]; elbows?: [number, number]; legs?: [number, number]; knees?: [number, number]; y?: number; label?: string }
 const stand: Pose = { arms: [150, -150], legs: [165, 195] }

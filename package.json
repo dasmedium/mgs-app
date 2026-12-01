@@ -3,12 +3,20 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev": "vite --host 0.0.0.0",
+    "dev:api": "npm run dev --workspace @mgs/api",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --import tsx --test src/*.test.ts",
-    "test:browser": "node scripts/browser-check.mjs"
+    "check:api": "npm run check --workspace @mgs/api && npm run check --workspace @mgs/contracts",
+    "test": "node --import tsx --test src/*.test.ts packages/*/test/*.test.ts apps/api/test/*.test.ts",
+    "test:postgres": "node --import tsx --test apps/api/test/postgres.test.ts",
+    "test:browser": "node scripts/browser-check.mjs",
+    "db:migrate": "npm run migrate --workspace @mgs/api"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
-import { allSkills, events, type Skill } from './data'
-import { ageEligibility, checklist, eligibilityDate, eventProgress } from './progress'
+import { allSkills, events, ageEligibility, checklist, eligibilityDate, eventProgress, type Skill } from '@mgs/gymnastics'
 import { checkPin, coachActive, coachSessionMs, fallbackPinHash, hashPin, validPin } from './coach'
 import { emptyState, highestStatus, legacyStorageKey, loadState, recentMarks, status, statusKey, statusLevels, storageKey, validateState, type Stage, type State } from './state'
 

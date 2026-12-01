@@ -1,8 +1,38 @@
-import { allSkills, type Skill } from './data'
+import {
+  allSkills,
+  formatDate,
+  highestStatus,
+  isPrescribedVault,
+  migrateMarks,
+  stages,
+  status,
+  statusKey,
+  statusLevels,
+  statusValue,
+  today,
+  validDate,
+  type LegacyMarks,
+  type Mark,
+  type Skill,
+  type SkillStatus,
+  type Stage,
+} from '@mgs/gymnastics'
 
-export type Stage = 'learn' | 'prac' | 'comp'
-export type SkillStatus = { s: Stage; d: string; i?: string }
-export type Mark = { d: string; i: string; s?: string; from?: string | number }
+export type { Mark, SkillStatus, Stage }
+export {
+  formatDate,
+  highestStatus,
+  isPrescribedVault,
+  migrateMarks,
+  stages,
+  status,
+  statusKey,
+  statusLevels,
+  statusValue,
+  today,
+  validDate,
+}
+
 export type State = {
   name: string
   level: number
@@ -12,52 +42,18 @@ export type State = {
   text: Record<string, { n?: string; m?: string }>
   initials: string
   pin: string
-  marks: Record<string, Record<string, { ip?: Mark; cr?: Mark }>>
+  marks: LegacyMarks
 }
+
+/** Legacy browser storage. This format is read-only history once accounts exist. */
+export type LegacyState = State
+
 export const storageKey = 'gym-signoff-v1'
 export const legacyStorageKey = 'nga-mens-skills-v1'
+
 export const emptyState = (): State => ({ name: '', level: 0, dob: '', meet: '', status: {}, text: {}, initials: '', pin: '', marks: {} })
-export const stages: Record<Stage, number> = { learn: 1, prac: 2, comp: 3 }
-export const isPrescribedVault = (skill: Skill) => skill.eventId === 'vt' && Object.keys(skill.roles).some(l => +l <= 6)
-export const statusKey = (skill: Skill, level: number) => isPrescribedVault(skill) ? `${skill.id}@${level}` : skill.id
-export const status = (state: State, skill: Skill, level = 0) => state.status[statusKey(skill, level)]
-export const statusValue = (mark?: SkillStatus) => mark ? stages[mark.s] / 3 : 0
-export const statusLevels = (skill: Skill) => isPrescribedVault(skill) ? Object.keys(skill.roles).map(Number) : [0]
-export const highestStatus = (state: State, skill: Skill) => statusLevels(skill)
-  .map(level => status(state, skill, level)).filter((mark): mark is SkillStatus => !!mark)
-  .sort((a, b) => stages[b.s] - stages[a.s] || b.d.localeCompare(a.d))[0]
 
-export function today() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-export function formatDate(d: string) {
-  const [y, m, day] = d.split('-').map(Number)
-  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(y, m - 1, day))
-}
-export const validDate = (d: unknown): d is string => {
-  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false
-  const [y, m, day] = d.split('-').map(Number), parsed = new Date(`${d}T12:00:00Z`)
-  return y >= 1900 && y <= 9999 && parsed.getUTCFullYear() === y && parsed.getUTCMonth() === m - 1 && parsed.getUTCDate() === day
-}
 const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
-
-/** Legacy marks are retained, but only this one-time migration ever reads them. */
-export function migrateMarks(marks: State['marks']): State['status'] {
-  const result: State['status'] = {}
-  for (const skill of allSkills) {
-    for (const [level, row] of Object.entries(marks[skill.id] ?? {})) {
-      if (isPrescribedVault(skill) && !skill.roles[+level]) continue
-      const candidate: SkillStatus | undefined = row.cr && row.cr.from === undefined
-        ? { s: 'comp', d: row.cr.d, i: row.cr.i }
-        : row.ip ? { s: row.ip.s === 'prac' ? 'prac' : 'learn', d: row.ip.d } : undefined
-      if (!candidate) continue
-      const key = statusKey(skill, +level), previous = result[key]
-      if (!previous || stages[candidate.s] > stages[previous.s] || (candidate.s === previous.s && candidate.d > previous.d)) result[key] = candidate
-    }
-  }
-  return result
-}
 
 export function validateState(input: unknown): State {
   if (!record(input)) throw new Error('This file is not a skills backup.')
@@ -106,6 +102,7 @@ export function validateState(input: unknown): State {
     pin: (s.pin as string | undefined) ?? '', status: s.status === undefined ? migrateMarks(marks) : statuses,
   }
 }
+
 export function loadState(): { state: State; error?: string; needsSave?: boolean } {
   try {
     const current = localStorage.getItem(storageKey), saved = current ?? localStorage.getItem(legacyStorageKey)
@@ -116,7 +113,7 @@ export function loadState(): { state: State; error?: string; needsSave?: boolean
 }
 
 export function recentMarks(state: State) {
-  return allSkills.flatMap(skill => statusLevels(skill).flatMap(level => {
+  return allSkills.flatMap((skill: Skill) => statusLevels(skill).flatMap(level => {
     const mark = status(state, skill, level)
     return mark?.s === 'comp' ? [{ skill, level, mark }] : []
   })).sort((a, b) => b.mark.d.localeCompare(a.mark.d)).slice(0, 8)

@@ -3,4 +3,44 @@ services:
     build: .
     ports:
       - "127.0.0.1:8080:8080"
+    environment:
+      API_UPSTREAM: http://api:3001
     restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgres://mgs:change-me-in-development@postgres:5432/mgs
+      PORT: 3001
+      AUTO_MIGRATE: "true"
+      WEB_ORIGIN: ""
+      APP_LINK_BASE: mgs://invite
+    expose:
+      - "3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: mgs
+      POSTGRES_PASSWORD: change-me-in-development
+      POSTGRES_DB: mgs
+    volumes:
+      - mgs-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mgs -d mgs"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  mgs-postgres-data:

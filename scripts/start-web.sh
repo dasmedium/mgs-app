@@ -6,7 +6,9 @@ set -eu
 case "${PORT:-}" in
     ''|*[!0-9]*) echo "PORT must be a numeric container port" >&2; exit 1 ;;
 esac
-envsubst '${PORT}' </etc/nginx/templates/default.conf.template >/etc/nginx/conf.d/default.conf
+API_ORIGIN="${API_ORIGIN:-}"
+API_UPSTREAM="${API_UPSTREAM:-http://127.0.0.1:3001}"
+envsubst '${PORT} ${API_ORIGIN} ${API_UPSTREAM}' </etc/nginx/templates/default.conf.template >/etc/nginx/conf.d/default.conf
 
 # Nginx uses QUIT to finish active requests. Translate container SIGTERM to
 # that graceful shutdown instead of letting the shell exit ahead of Nginx.

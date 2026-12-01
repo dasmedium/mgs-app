@@ -5,8 +5,31 @@ import { chromium } from 'playwright'
 
 const url = process.env.APP_URL || 'http://localhost:8080'
 const key = 'gym-signoff-v1', oldKey = 'nga-mens-skills-v1'
-const browser = await chromium.launch({ headless: true })
+const fallbackPinHash = pin => {
+  let hash = 0
+  for (const char of `nga-tracker:${pin}`) hash = Math.imul(hash, 31) + char.charCodeAt(0) | 0
+  return `d${(hash >>> 0).toString(16)}`
+}
+let expectedPinHash = createHash('sha256').update('nga-tracker:0123').digest('hex')
+const origin = new URL(url).origin
+const host = new URL(url).hostname
+const browser = await chromium.launch({
+  headless: true,
+  args: origin.startsWith('http://') && !['localhost', '127.0.0.1', '[::1]'].includes(host)
+    ? [`--unsafely-treat-insecure-origin-as-secure=${origin}`]
+    : [],
+})
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true })
+await context.addInitScript(async () => {
+  try {
+     if (window.location.origin === 'null' || localStorage.getItem('mgs-old-cache-seeded')) return
+    const oldCache = await caches.open('gymnastics-skills-v1')
+    await oldCache.put('/v1/legacy-private', new Response('old private response', {
+      headers: { 'Content-Type': 'application/json' },
+    }))
+     localStorage.setItem('mgs-old-cache-seeded', 'yes')
+  } catch { /* about:blank and opaque initialization documents have no storage. */ }
+})
 const page = await context.newPage()
 const errors = []
 page.on('pageerror', error => errors.push(error.message))
@@ -19,7 +42,7 @@ const restore = async state => {
   await dialog().getByRole('button', { name: 'Restore backup', exact: true }).click()
 }
 const stage = (s, d = '2026-11-24') => ({ s, d, ...(s === 'comp' ? { i: 'LE' } : {}) })
-const blank = () => ({ name: 'Test Gymnast', level: 0, dob: '', meet: '', status: {}, text: {}, initials: 'LE', pin: createHash('sha256').update('nga-tracker:0123').digest('hex'), marks: {} })
+const blank = () => ({ name: 'Test Gymnast', level: 0, dob: '', meet: '', status: {}, text: {}, initials: 'LE', pin: expectedPinHash, marks: {} })
 const signIn = async () => {
   await dialog().getByLabel('Coach PIN', { exact: true }).fill('0123')
   await dialog().getByRole('button', { name: 'Sign in', exact: true }).click()
@@ -28,8 +51,13 @@ const signIn = async () => {
 try {
   await page.clock.install({ time: new Date('2026-11-24T12:00:00') })
   await page.goto(url, { waitUntil: 'networkidle' })
+  if (!await page.evaluate(() => !!globalThis.crypto?.subtle)) expectedPinHash = fallbackPinHash('0123')
   assert.equal(await page.title(), 'My Gymnastics Skills')
   await page.getByLabel('Gymnast’s name').fill('Test Gymnast')
+  assert.equal(await page.getByText('Local only', { exact: true }).count(), 1)
+  assert.equal(await page.getByRole('combobox', { name: 'Competing level', exact: true }).count(), 0)
+  assert.equal(await page.getByLabel('First meet', { exact: true }).count(), 0)
+  await page.getByRole('group', { name: 'Local-only program', exact: true }).getByRole('button', { name: 'Competitive', exact: true }).click()
   await page.getByRole('combobox', { name: 'Competing level', exact: true }).selectOption('2')
   await tab('Floor Exercise').click()
   const headstand = skill('Headstand hold')
@@ -58,7 +86,7 @@ try {
   await dialog().getByRole('button', { name: 'Approve', exact: true }).click()
   await headstand.getByRole('button', { name: '✓ Competing', exact: true }).waitFor()
   assert.match(await headstand.innerText(), /Approved for competition · Nov 24, 2026 · LE/)
-  assert.equal((await saved()).pin, createHash('sha256').update('nga-tracker:0123').digest('hex'))
+   assert.equal((await saved()).pin, expectedPinHash)
   assert.ok(!JSON.stringify(await saved()).includes('"0123"'))
 
   // Locking, incorrect PIN, cancellation, editing and removing an approval.
@@ -158,12 +186,77 @@ try {
     await page.setViewportSize({ width, height: 844 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px viewport has horizontal overflow`)
   }
-  await page.setViewportSize({ width: 390, height: 844 })
-  const buttonWidth = await frontVault.locator('.status-button').first().evaluate(el => el.getBoundingClientRect().width)
-  assert.ok(buttonWidth >= 44, `status target is ${buttonWidth}px wide`)
-  if (process.env.SCREENSHOT_PATH) await page.screenshot({ path: process.env.SCREENSHOT_PATH, fullPage: true })
+   await page.setViewportSize({ width: 390, height: 844 })
+   const buttonWidth = await frontVault.locator('.status-button').first().evaluate(el => el.getBoundingClientRect().width)
+   assert.ok(buttonWidth >= 44, `status target is ${buttonWidth}px wide`)
+   if (process.env.SCREENSHOT_PATH) await page.screenshot({ path: process.env.SCREENSHOT_PATH, fullPage: true })
 
-  // Migration reads the actual previous key and writes back the new format once.
+   // Authenticated child handoff: the adult session is revoked, a new tab
+   // cannot recover Family view, and the server-verified PIN returns to Adult.
+   const authPage = await context.newPage()
+   const authErrors = []
+   authPage.on('pageerror', error => authErrors.push(error.message))
+   const authDialog = () => authPage.getByRole('dialog')
+   const username = `browser${Date.now().toString(36)}`
+   await authPage.goto(url, { waitUntil: 'networkidle' })
+   await authPage.getByRole('button', { name: 'Sign in to create a synced profile', exact: true }).click()
+   await authDialog().getByRole('button', { name: 'Need an account? Create one', exact: true }).click()
+   await authDialog().getByLabel('First name', { exact: true }).fill('Browser Parent')
+   await authDialog().getByLabel('Last initial', { exact: true }).fill('P')
+   await authDialog().getByLabel('Birthday', { exact: true }).fill('1988-02-02')
+   await authDialog().getByLabel('Username').fill(username)
+   await authDialog().getByLabel('Email', { exact: true }).fill(`${username}@example.com`)
+   await authDialog().getByLabel('Password', { exact: true }).fill('correct-horse-battery')
+   await authDialog().getByLabel('Signing PIN').fill('1234')
+   await authDialog().getByRole('button', { name: 'Create account', exact: true }).click()
+   await authPage.getByRole('heading', { name: 'Start a gymnast profile', exact: true }).waitFor()
+   await authPage.locator('#main').getByLabel('First name', { exact: true }).fill('Browser Child')
+   await authPage.locator('#main').getByLabel('Last initial', { exact: true }).fill('C')
+   await authPage.locator('#main').getByLabel('Birthday', { exact: true }).fill('2016-05-05')
+   await authPage.getByRole('button', { name: 'Create profile', exact: true }).click()
+   await authPage.getByRole('heading', { name: 'Everyone’s journey', exact: true }).waitFor()
+   await authPage.getByRole('button', { name: /Browser Child C/ }).click()
+   await authPage.getByRole('button', { name: 'Open child view', exact: true }).click()
+   await authPage.getByRole('button', { name: 'Return to Adult view', exact: true }).waitFor()
+   assert.equal(await authPage.getByRole('combobox', { name: 'Gymnast profile', exact: true }).count(), 0)
+
+   const isolatedPage = await context.newPage()
+   await isolatedPage.goto(url, { waitUntil: 'networkidle' })
+   assert.equal(await isolatedPage.getByRole('button', { name: 'Sign in to create a synced profile', exact: true }).count(), 1)
+   assert.equal(await isolatedPage.getByRole('heading', { name: 'Everyone’s journey', exact: true }).count(), 0)
+   await isolatedPage.close()
+
+   await authPage.getByRole('button', { name: 'Return to Adult view', exact: true }).click()
+   await authDialog().getByLabel('Signing PIN', { exact: true }).fill('9999')
+   await authDialog().getByRole('button', { name: 'Return to Adult view', exact: true }).click()
+   assert.equal(await authDialog().getByRole('alert').innerText(), "That PIN isn’t right.")
+   await authDialog().getByLabel('Signing PIN', { exact: true }).fill('1234')
+   await authDialog().getByRole('button', { name: 'Return to Adult view', exact: true }).click()
+   await authPage.getByRole('button', { name: 'Change signing PIN', exact: true }).waitFor()
+   assert.equal(await authPage.getByRole('button', { name: 'Return to Adult view', exact: true }).count(), 0)
+
+   // Adult goals and notes write through the account-backed endpoints and survive reload.
+   await authPage.getByLabel('Focus 1', { exact: true }).fill('Steady cartwheel')
+   await authPage.locator('.goal-row').filter({ has: authPage.getByLabel('Focus 1', { exact: true }) }).getByRole('button', { name: 'Save', exact: true }).click()
+   await authPage.getByLabel('Skill', { exact: true }).selectOption('fx-cartwheel-step-in-backward')
+   await authPage.getByLabel('Observation', { exact: true }).fill('Keep the leading hand steady.')
+   await authPage.getByRole('button', { name: 'Add note', exact: true }).click()
+   await authPage.getByText('Keep the leading hand steady.', { exact: true }).waitFor()
+   // Rec-mode notes stay editable; "From Rec" only applies after Competitive activation.
+   await authPage.getByRole('button', { name: 'Edit', exact: true }).waitFor()
+   await authPage.reload({ waitUntil: 'networkidle' })
+   await authPage.getByRole('button', { name: /Browser Child C/ }).click()
+   assert.equal(await authPage.getByLabel('Focus 1', { exact: true }).inputValue(), 'Steady cartwheel')
+   await authPage.getByText('Keep the leading hand steady.', { exact: true }).waitFor()
+
+   await authPage.evaluate(() => sessionStorage.setItem('mgs-api-session-v1', 'expired-test-token'))
+   await authPage.reload({ waitUntil: 'networkidle' })
+   await authPage.getByRole('heading', { name: 'Sign in to continue', exact: true }).waitFor()
+   assert.match(await authPage.locator('.session-ended-state').innerText(), /private family data is hidden/)
+   await authPage.close()
+   assert.deepEqual(authErrors, [])
+
+   // Migration reads the actual previous key and writes back the new format once.
   await page.evaluate(({ key, oldKey }) => {
     localStorage.removeItem(key)
     localStorage.setItem(oldKey, JSON.stringify({
@@ -183,6 +276,17 @@ try {
   await tab('Floor Exercise').click()
   assert.match(await skill('Candlestick').innerText(), /Approved for competition · Oct 1, 2026 · LE/)
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null, { timeout: 10000 })
+  const cacheState = await page.evaluate(async endpoint => {
+    try { await fetch(endpoint, { cache: 'no-store' }) } catch { /* API may be unavailable in local-only runs. */ }
+    const names = await caches.keys()
+    const urls = (await Promise.all(names.map(async name => (await caches.open(name)).keys())))
+      .flat()
+      .map(request => request.url)
+    return { names, urls }
+  }, `${url}/v1/health`)
+  assert.ok(cacheState.names.includes('gymnastics-skills-v2'))
+  assert.ok(!cacheState.names.includes('gymnastics-skills-v1'), 'old service-worker cache was not migrated')
+  assert.ok(!cacheState.urls.some(entry => entry.includes('/v1/')), 'private API response was cached by the service worker')
   await page.reload({ waitUntil: 'networkidle' })
   await context.setOffline(true)
   await page.reload({ waitUntil: 'domcontentloaded' })

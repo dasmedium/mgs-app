@@ -1,0 +1,214 @@
+import { z } from 'zod'
+
+export const programModeSchema = z.enum(['rec', 'competitive'])
+export const divisionSchema = z.enum(['boys', 'girls', 'all'])
+export const stageSchema = z.enum(['learn', 'prac', 'comp'])
+export const unsignedStageSchema = z.enum(['learn', 'prac'])
+export const adultRoleSchema = z.enum(['parent', 'coach'])
+
+export const pinSchema = z.string().regex(/^\d{4,12}$/, 'Use 4 to 12 digits.')
+export const emailSchema = z.string().trim().toLowerCase().email().max(254)
+export const usernameSchema = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{2,23}$/, 'Use 3–24 lowercase letters, numbers, or underscores, starting with a letter.')
+export const lastInitialSchema = z.string().trim().regex(/^\p{L}$/u, 'Use exactly one letter.')
+export const displayNameSchema = z.string().trim().min(1).max(80)
+export const avatarKeySchema = z.string().trim().regex(/^[a-z0-9-]{1,60}$/)
+export const skillKeySchema = z.string().trim().regex(/^[a-z0-9@-]{1,140}$/)
+export const uuidSchema = z.string().uuid()
+export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+  const [y, m, d] = value.split('-').map(Number)
+  const parsed = new Date(`${value}T12:00:00Z`)
+  return parsed.getUTCFullYear() === y && parsed.getUTCMonth() === m - 1 && parsed.getUTCDate() === d
+}, 'Use a real calendar date.')
+
+const passwordSchema = z.string().min(10, 'Use at least 10 characters.').max(200)
+
+export const registerSchema = z.object({
+  email: emailSchema,
+  password: passwordSchema,
+  username: usernameSchema,
+  firstName: displayNameSchema,
+  lastInitial: lastInitialSchema,
+  dob: isoDateSchema,
+  roles: z.array(adultRoleSchema).min(1).max(2),
+  pin: pinSchema.optional(),
+})
+
+export const signInSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(200),
+})
+
+export const adultUnlockSchema = z.object({
+  pin: pinSchema,
+})
+
+export const setPinSchema = z.object({
+  password: z.string().min(1).max(200),
+  pin: pinSchema,
+})
+
+export const createChildSchema = z.object({
+  firstName: displayNameSchema,
+  lastInitial: lastInitialSchema,
+  dob: isoDateSchema,
+  mode: programModeSchema.default('rec'),
+  division: divisionSchema,
+  avatarKey: avatarKeySchema,
+})
+
+export const updateChildSchema = z.object({
+  firstName: displayNameSchema.optional(),
+  lastInitial: lastInitialSchema.optional(),
+  avatarKey: avatarKeySchema.optional(),
+})
+
+export const createInvitationSchema = z.object({
+  targetEmail: emailSchema.optional(),
+})
+
+export const redeemInvitationSchema = z.object({
+  invitationToken: z.string().min(20).max(200),
+})
+
+export const confirmCoachSchema = z.object({
+  accountId: uuidSchema,
+})
+
+export const setStageSchema = z.object({
+  stage: unsignedStageSchema.nullable(),
+  version: z.number().int().nonnegative().optional(),
+})
+
+export const signSkillSchema = z.object({
+  pin: pinSchema,
+  requestId: uuidSchema.optional(),
+})
+
+export const revokeSignSchema = z.object({
+  pin: pinSchema,
+  stage: unsignedStageSchema.nullable(),
+  version: z.number().int().nonnegative().optional(),
+})
+
+export const createApprovalRequestSchema = z.object({
+  skillKey: skillKeySchema,
+  targetAccountId: uuidSchema,
+})
+
+export const decideApprovalSchema = z.object({
+  decision: z.enum(['approve', 'reject']),
+  pin: pinSchema.optional(),
+})
+
+export const goalSchema = z.object({
+  text: z.string().trim().min(1).max(200),
+  version: z.number().int().nonnegative().optional(),
+})
+
+export const deleteGoalSchema = z.object({
+  version: z.number().int().nonnegative().optional(),
+})
+
+export const noteSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
+  pin: pinSchema.optional(),
+  mode: z.enum(['edit', 'replace']).default('edit'),
+  version: z.number().int().nonnegative().optional(),
+})
+
+export const deleteNoteSchema = z.object({
+  pin: pinSchema,
+  version: z.number().int().nonnegative().optional(),
+})
+
+export const coachDescriptionSchema = z.object({
+  description: z.string().trim().max(500).default(''),
+})
+
+export const coachCategorySchema = z.object({
+  name: z.string().trim().min(1).max(60),
+})
+
+export const coachGroupSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+})
+
+export const rosterMembershipSchema = z.object({
+  childId: uuidSchema,
+})
+
+export const upgradeModeSchema = z.object({})
+
+export const approveModeSchema = z.object({
+  pin: pinSchema,
+})
+
+export const childSessionSchema = z.object({})
+
+export type ChildDashboardResponse = {
+  child: {
+    id: string
+    displayCode: string
+    firstName: string
+    lastInitial: string
+    dob?: string
+    avatarKey: string
+    mode: 'rec' | 'competitive'
+    pendingMode: 'rec' | 'competitive' | null
+    division: 'boys' | 'girls' | 'all'
+    curriculumKey: string
+    access: 'guardian' | 'coach' | 'child'
+  }
+  focus: {
+    slot: number
+    text: string
+    version: number
+    updatedAt: string
+  } | null
+  progress: {
+    mode: 'rec' | 'competitive'
+    pendingMode: 'rec' | 'competitive' | null
+    division: 'boys' | 'girls' | 'all'
+    curriculumKey: string
+    entries: Array<{
+      skillKey: string
+      stage: 'learn' | 'prac' | 'comp'
+      signedAt: string | null
+      signedBy: { username: string | null } | null
+      legacy: boolean
+      sourceMode: 'rec' | 'competitive' | null
+      version: number
+      updatedAt: string
+    }>
+  }
+  updates: Array<{
+    id: string
+    type: string
+    childId: string
+    refType: string
+    refId: string
+    createdAt: string
+    readAt: string | null
+  }>
+  milestones: Array<{
+    id: 'first_star_skill' | 'first_competitive_sign_off'
+    title: string
+    description: string
+    earned: boolean
+    sourceMode: 'rec' | 'competitive' | null
+  }>
+  milestoneRuleVersion: string
+}
+
+export const importLegacySchema = z.object({
+  backup: z.unknown(),
+  dryRun: z.boolean().default(false),
+})
+
+export type RegisterInput = z.infer<typeof registerSchema>
+export type SignInInput = z.infer<typeof signInSchema>
+export type CreateChildInput = z.infer<typeof createChildSchema>
+export type ProgramMode = z.infer<typeof programModeSchema>
+export type Division = z.infer<typeof divisionSchema>
+export type Stage = z.infer<typeof stageSchema>
+export type AdultRole = z.infer<typeof adultRoleSchema>
