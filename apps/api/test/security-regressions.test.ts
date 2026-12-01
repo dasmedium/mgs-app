@@ -90,6 +90,11 @@ test('child dashboard composes scoped focus, progress, and child updates', async
     body: { text: 'Hold a steady handstand' },
   })
   assert.equal(goal.status, 200)
+  const secondGoal = await call('PUT', `/v1/children/${childId}/goals/3`, {
+    token: parent.token,
+    body: { text: 'Land softly' },
+  })
+  assert.equal(secondGoal.status, 200)
   const signed = await call('POST', `/v1/children/${childId}/skills/${recSkills[0].id}/sign`, {
     token: parent.token,
     body: { pin: '1234' },
@@ -101,10 +106,14 @@ test('child dashboard composes scoped focus, progress, and child updates', async
   assert.equal(dashboard.status, 200)
   assert.equal(dashboard.body.child.access, 'child')
   assert.equal(dashboard.body.focus.text, 'Hold a steady handstand')
+  assert.deepEqual(dashboard.body.goals.map((goal: { slot: number; text: string }) => [goal.slot, goal.text]), [
+    [2, 'Hold a steady handstand'],
+    [3, 'Land softly'],
+  ])
   assert.equal(dashboard.body.progress.entries[0].stage, 'comp')
   assert.deepEqual(
     dashboard.body.updates.map((update: { type: string }) => update.type).sort(),
-    ['goal_changed', 'star_skill_signed'].sort(),
+    ['goal_changed', 'goal_changed', 'star_skill_signed'].sort(),
   )
 })
 

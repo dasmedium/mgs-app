@@ -4,7 +4,7 @@ import Draw from './Draw'
 import { events, levelNames, recSkills, skillForProgressKey, validProgressKeys, vaultChart, ageEligibility, checklist, eligibilityDate, eventProgress, minAge, progressKey, type EventData, type Skill } from '@mgs/gymnastics'
 import { formatDate, highestStatus, isPrescribedVault, loadState, recentMarks, status, statusKey, statusLevels, storageKey, today, validateState, type Stage, type State } from './state'
 import { checkPin, coachActive, coachSessionMs, hashPin, validPin } from './coach'
-import { ApiError, adultUnlock, apiToken, childDashboard as fetchChildDashboard, children as fetchChildren, clearApiToken, coachChildren as fetchCoachChildren, coachRoster as fetchCoachRoster, coaches as fetchCoaches, confirmCoach, createChild, createCoachGroup, createGroupInvitation, createInvitation, deleteGoal, deleteNote, goals as fetchGoals, groupInvitationPreview, groupInvitations as fetchGroupInvitations, inbox as fetchInbox, invitationPreview, markAllInboxRead, markInboxRead, me, notes as fetchNotes, progress as fetchProgress, redeemGroupInvitation, redeemInvitation, register as registerAccount, revokeCoach, revokeGroupInvitation, revokeSkill, saveGoal, saveNote, setAccountPin, setProgress, signIn, signOut, signSkill, startChildSession, type Account, type ChildProfile, type CoachGroupInvitation, type CoachLink, type CoachRoster, type CreatedGroupInvitation, type CreatedInvitation, type GoalEntry, type GroupInvitationPreview, type InboxItem, type InvitationPreview, type NoteEntry, type ProgressEntry } from './api'
+import { addGroupMember, ApiError, adultUnlock, apiToken, childDashboard as fetchChildDashboard, children as fetchChildren, clearApiToken, coachChildren as fetchCoachChildren, coachRoster as fetchCoachRoster, coaches as fetchCoaches, confirmCoach, createChild, createCoachGroup, createGroupInvitation, createInvitation, deleteGoal, deleteNote, goals as fetchGoals, groupInvitationPreview, groupInvitations as fetchGroupInvitations, inbox as fetchInbox, invitationPreview, markAllInboxRead, markInboxRead, me, notes as fetchNotes, progress as fetchProgress, redeemGroupInvitation, redeemInvitation, register as registerAccount, removeGroupMember, revokeCoach, revokeGroupInvitation, revokeSkill, saveGoal, saveNote, setAccountPin, setProgress, signIn, signOut, signSkill, startChildSession, type Account, type ChildProfile, type CoachGroupInvitation, type CoachLink, type CoachRoster, type CreatedGroupInvitation, type CreatedInvitation, type GoalEntry, type GroupInvitationPreview, type InboxItem, type InvitationPreview, type NoteEntry, type ProgressEntry } from './api'
 
 type SignDialog = { skill: Skill; event: EventData; level: number }
 type EditStatus = (skill: Skill, level: number, next: Stage | null) => void
@@ -140,6 +140,7 @@ function AdultInboxPanel({ sessionExpired }: { sessionExpired: () => void }) {
     try {
       await confirmCoach(item.childId, item.refId)
       setConfirmed(current => new Set(current).add(item.id))
+      setItems(current => current.map(entry => entry.id === item.id ? { ...entry, resolved: true } : entry))
       if (!item.readAt) await read(item.id)
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) sessionExpired()
@@ -154,7 +155,7 @@ function AdultInboxPanel({ sessionExpired }: { sessionExpired: () => void }) {
     {error && <p className="inline-error" role="alert">{error}</p>}
     {busy ? <p className="adult-panel-empty">Loading updates…</p> : items.length ? <ul className="inbox-list">{items.map(item => {
       const isRequest = item.type === 'coach_link_requested'
-      const handled = isRequest && confirmed.has(item.id)
+      const handled = isRequest && (item.resolved || confirmed.has(item.id))
       return <li key={item.id} className={item.readAt ? '' : 'unread'}>
         <div><strong>{inboxLabel(item)}</strong><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></div>
         <div className="inbox-actions">
@@ -322,13 +323,13 @@ function AdultNotesPanel({ child, sessionExpired }: { child: ChildProfile; sessi
   return <section className="adult-panel" aria-labelledby="adult-notes-title">
     <div className="adult-panel-heading"><div><p className="section-kicker">SKILL CONTEXT</p><h3 id="adult-notes-title">Notes</h3><p>Keep useful observations close to the skill, without turning practice into a score.</p></div></div>
     {error && <p className="inline-error" role="alert">{error}</p>}
-    {busy ? <p className="adult-panel-empty">Loading notes…</p> : <div className="notes-layout"><div className="note-list">{notes.length ? notes.map(note => <article className="note-item" key={note.skillKey}><div><h4>{skillName(note.skillKey)}{note.legacy && <small>From Rec</small>}</h4><p>{note.body}</p><time dateTime={note.updatedAt}>Updated {new Date(note.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></div>{!note.legacy && <button type="button" className="text-button" onClick={() => beginEdit(note)}>Edit</button>}</article>) : <p className="adult-panel-empty">No notes yet. Add one when an observation will help next time.</p>}</div><form className="note-editor" onSubmit={submit}><div className="field"><label htmlFor="note-skill">Skill</label><select id="note-skill" disabled={!!editing} value={selectedSkill} onChange={event => setSelectedSkill(event.target.value)}><option value="">Choose a skill</option>{editing && <option value={editing.skillKey}>{skillName(editing.skillKey)}</option>}{options.map(option => <option key={option.key} value={option.key}>{option.skill?.name ?? option.key}</option>)}</select></div><label className="field">Observation <textarea required maxLength={2000} rows={4} value={body} onChange={event => setBody(event.target.value)} placeholder="What should the family remember?"/></label>{editing && <label className="field">Signing PIN <input required type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={event => setPin(event.target.value)}/></label>}<div className="note-actions"><button type="submit" className="button primary" disabled={saving || !selectedSkill}>{saving ? 'Saving…' : editing ? 'Save note' : 'Add note'}</button>{editing && <><button type="button" className="remove-button" disabled={saving} onClick={() => setRemoving(true)}>Remove</button>{removing && <button type="button" className="button secondary" disabled={saving} onClick={() => void remove()}>Confirm remove</button>}<button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button></>}</div></form></div>}
+    {busy ? <p className="adult-panel-empty">Loading notes…</p> : <div className="notes-layout"><div className="note-list">{notes.length ? notes.map(note => <article className="note-item" key={note.skillKey}><div><h4>{skillName(note.skillKey)}{note.legacy && <small>From Rec</small>}</h4><p>{note.body}</p><p className="note-byline">{note.author.username}{note.lastEditedBy && note.lastEditedBy.username !== note.author.username ? ` · edited by ${note.lastEditedBy.username}` : ''}</p><time dateTime={note.updatedAt}>Updated {new Date(note.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></div>{!note.legacy && <button type="button" className="text-button" onClick={() => beginEdit(note)}>Edit</button>}</article>) : <p className="adult-panel-empty">No notes yet. Add one when an observation will help next time.</p>}</div><form className="note-editor" onSubmit={submit}><div className="field"><label htmlFor="note-skill">Skill</label><select id="note-skill" disabled={!!editing} value={selectedSkill} onChange={event => setSelectedSkill(event.target.value)}><option value="">Choose a skill</option>{editing && <option value={editing.skillKey}>{skillName(editing.skillKey)}</option>}{options.map(option => <option key={option.key} value={option.key}>{option.skill?.name ?? option.key}</option>)}</select></div><label className="field">Observation <textarea required maxLength={2000} rows={4} value={body} onChange={event => setBody(event.target.value)} placeholder="What should the family remember?"/></label>{editing && <label className="field">Signing PIN <input required type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={event => setPin(event.target.value)}/></label>}<div className="note-actions"><button type="submit" className="button primary" disabled={saving || !selectedSkill}>{saving ? 'Saving…' : editing ? 'Save note' : 'Add note'}</button>{editing && <><button type="button" className="remove-button" disabled={saving} onClick={() => setRemoving(true)}>Remove</button>{removing && <button type="button" className="button secondary" disabled={saving} onClick={() => void remove()}>Confirm remove</button>}<button type="button" className="button secondary" onClick={cancelEdit}>Cancel</button></>}</div></form></div>}
   </section>
 }
 
 function AdultFeedbackPanel({ child, sessionExpired }: { child: ChildProfile; sessionExpired: () => void }) {
   const who = child.access === 'coach' ? 'Coaching tools' : 'Adult tools'
-  return <section className="adult-feedback" aria-label={`${who} for ${child.firstName}`}><AdultGoalsPanel child={child} sessionExpired={sessionExpired}/><AdultNotesPanel child={child} sessionExpired={sessionExpired}/></section>
+  return <section className="adult-feedback" aria-label={`${who} for ${child.firstName}`}><AdultGoalsPanel child={child} sessionExpired={sessionExpired}/>{child.mode === 'competitive' && <AdultNotesPanel child={child} sessionExpired={sessionExpired}/>}</section>
 }
 
 const invitePathToken = () => {
@@ -345,6 +346,19 @@ const joinPathToken = () => {
     if (match) return decodeURIComponent(match[1])
     return new URLSearchParams(window.location.search).get('join') ?? ''
   } catch { return '' }
+}
+
+const joinTokenKey = 'mgs-join-token-v1'
+const readJoinToken = () => {
+  const pathToken = joinPathToken()
+  if (pathToken) {
+    try { sessionStorage.setItem(joinTokenKey, pathToken) } catch { /* state still holds the token */ }
+    return pathToken
+  }
+  try { return sessionStorage.getItem(joinTokenKey) ?? '' } catch { return '' }
+}
+const forgetJoinToken = () => {
+  try { sessionStorage.removeItem(joinTokenKey) } catch { /* the in-memory token is cleared by the caller */ }
 }
 
 const extractInviteToken = (value: string) => {
@@ -373,6 +387,7 @@ function AdultCoachesPanel({ child, sessionExpired }: { child: ChildProfile; ses
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
+  const [about, setAbout] = useState('')
 
   const load = async () => {
     try {
@@ -452,8 +467,8 @@ function AdultCoachesPanel({ child, sessionExpired }: { child: ChildProfile; ses
       <p className="field-hint">Share this privately. The link works once{created.targeted ? ' for the invited email.' : ' and expires after use.'}</p>
     </div>}
     {items === null ? <p className="adult-panel-empty">Loading coaching connections…</p> : items.length ? <ul className="coach-list">{items.map(coach => <li key={coach.accountId}>
-      <div className="coach-identity"><strong>{coach.firstName} {coach.lastInitial}</strong><span>{coach.displayCode} · @{coach.username}</span><small>{coach.status === 'pending' ? 'Waiting for your confirmation' : 'Linked'}</small></div>
-      <div className="coach-actions">{coach.status === 'pending' && <button type="button" className="button primary coach-confirm" disabled={!!busy} onClick={() => void confirm(coach)}>{busy === coach.accountId ? 'Working…' : 'Confirm'}</button>}<button type="button" className="remove-button" disabled={!!busy} onClick={() => void remove(coach)}>{busy === coach.accountId ? 'Working…' : 'Remove'}</button></div>
+      <div className="coach-identity"><strong>{coach.firstName} {coach.lastInitial}</strong><span>{coach.displayCode} · @{coach.username}</span><small>{coach.status === 'pending' ? 'Waiting for your confirmation' : 'Linked'}</small>{about === coach.accountId && <div className="coach-about"><p><strong>Display code</strong> {coach.displayCode}</p><p><strong>Linked</strong> {formatDateTime(coach.linkedAt)}</p><p>This is the identity shared with your family. Contact details stay private.</p></div>}</div>
+      <div className="coach-actions"><button type="button" className="text-button" onClick={() => setAbout(current => current === coach.accountId ? '' : coach.accountId)}>{about === coach.accountId ? 'Hide' : 'About'}</button>{coach.status === 'pending' && <button type="button" className="button primary coach-confirm" disabled={!!busy} onClick={() => void confirm(coach)}>{busy === coach.accountId ? 'Working…' : 'Confirm'}</button>}<button type="button" className="remove-button" disabled={!!busy} onClick={() => void remove(coach)}>{busy === coach.accountId ? 'Working…' : 'Remove'}</button></div>
     </li>)}</ul> : <p className="adult-panel-empty">No coaches linked yet.</p>}
   </section>
 }
@@ -502,7 +517,7 @@ function CoachInvitePanel({ initialToken = '', onLinked, onDismiss, sessionExpir
   }
 
   return <section className="adult-panel coach-invite-panel" aria-labelledby="coach-invite-title">
-    <div className="adult-panel-heading"><div><p className="section-kicker">COACH ACCESS</p><h3 id="coach-invite-title">{initialToken ? 'Coach invitation' : 'Have an invitation?'}</h3><p>Paste the code or link a family shared. Nothing is visible until you accept and the family confirms.</p></div>{onDismiss && <button type="button" className="text-button" onClick={onDismiss}>Back to my account</button>}</div>
+    <div className="adult-panel-heading"><div><p className="section-kicker">COACH ACCESS</p><h3 id="coach-invite-title">{initialToken ? 'Coach invitation' : 'Have an invitation?'}</h3><p>Paste the code or link a family shared. Nothing is visible until you accept; the family may still need to confirm.</p></div>{onDismiss && <button type="button" className="text-button" onClick={onDismiss}>Back to my account</button>}</div>
     <form className="invite-create" onSubmit={check}>
       <label className="field">Invitation code or link <input value={input} onChange={event => setInput(event.target.value)} placeholder="Paste a code or /invite/… link" /></label>
       <button type="submit" className="button primary" disabled={busy || !input.trim()}>{busy ? 'Checking…' : 'Check invitation'}</button>
@@ -514,7 +529,7 @@ function CoachInvitePanel({ initialToken = '', onLinked, onDismiss, sessionExpir
       <h4>{preview.child.firstName} {preview.child.lastInitial}</h4>
       <p>{preview.child.mode === 'rec' ? 'Rec' : 'Competitive'} profile · expires {formatDateTime(preview.expiresAt)}</p>
       {preview.canRedeem
-        ? <button type="button" className="button primary" disabled={busy} onClick={() => void accept()}>{busy ? 'Accepting…' : preview.targeted ? 'Accept invitation' : 'Request access'}</button>
+        ? <button type="button" className="button primary" disabled={busy} onClick={() => void accept()}>{busy ? 'Accepting…' : 'Accept invitation'}</button>
         : <p className="inline-error">This invitation is for a coach account. Sign in with the coach account the family invited.</p>}
     </div>}
   </section>
@@ -527,6 +542,16 @@ function InviteLanding({ onAuth }: { onAuth: () => void }) {
     <h2>Sign in to continue</h2>
     <p className="account-start-copy">Use the coach account the family invited, or create one now. The invitation is kept until you accept it.</p>
     <button type="button" className="button primary" onClick={onAuth}>Sign in or create a coach account</button>
+  </main>
+}
+
+function InviteChildGate({ onReturn }: { onReturn: () => void }) {
+  return <main className="account-start" id="main">
+    <div className="account-start-mark">✦</div>
+    <p className="section-kicker">ADULT ACCOUNT NEEDED</p>
+    <h2>Return to Adult view</h2>
+    <p className="account-start-copy">This invitation belongs to the adult account. Return to Adult view to choose how to continue.</p>
+    <button type="button" className="button primary" onClick={onReturn}>Return to Adult view</button>
   </main>
 }
 
@@ -608,19 +633,26 @@ function GroupInvitePanel({ token, children, onJoined, onDismiss, sessionExpired
 
 function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
   const [roster, setRoster] = useState<CoachRoster | null>(null)
+  const [children, setChildren] = useState<ChildProfile[]>([])
   const [invitations, setInvitations] = useState<CoachGroupInvitation[]>([])
   const [created, setCreated] = useState<CreatedGroupInvitation | null>(null)
   const [categoryId, setCategoryId] = useState('')
   const [groupName, setGroupName] = useState('')
+  const [memberDrafts, setMemberDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
 
   const load = async () => {
     try {
-      const [rosterResult, inviteResult] = await Promise.all([fetchCoachRoster(), fetchGroupInvitations()])
+      const [rosterResult, inviteResult, childResult] = await Promise.all([
+        fetchCoachRoster(),
+        fetchGroupInvitations(),
+        fetchCoachChildren(),
+      ])
       setRoster(rosterResult)
       setInvitations(inviteResult.invitations)
+      setChildren(childResult.children)
       setCategoryId(current => rosterResult.categories.some(category => category.id === current)
         ? current
         : rosterResult.categories[0]?.id ?? '')
@@ -674,6 +706,34 @@ function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
     } finally { setBusy('') }
   }
 
+  const addMember = async (groupId: string) => {
+    const childId = memberDrafts[groupId]
+    if (!childId || busy) return
+    setBusy(`member-${groupId}`)
+    setError('')
+    try {
+      await addGroupMember(groupId, childId)
+      setMemberDrafts(current => ({ ...current, [groupId]: '' }))
+      await load()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not add that gymnast to the group.')
+    } finally { setBusy('') }
+  }
+
+  const removeMember = async (groupId: string, childId: string) => {
+    if (busy) return
+    setBusy(`member-${groupId}`)
+    setError('')
+    try {
+      await removeGroupMember(groupId, childId)
+      await load()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not remove that gymnast from the group.')
+    } finally { setBusy('') }
+  }
+
   const copy = async () => {
     if (!created) return
     try {
@@ -688,7 +748,7 @@ function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
   const statusLabel = (invitation: CoachGroupInvitation) => invitation.status === 'active' ? 'Open' : invitation.status === 'redeemed' ? 'Joined' : invitation.status === 'revoked' ? 'Revoked' : 'Expired'
 
   return <section className="adult-panel coach-groups-panel" aria-labelledby="coach-groups-title">
-    <div className="adult-panel-heading"><div><p className="section-kicker">GROUPS</p><h3 id="coach-groups-title">Training groups</h3><p>Create a group, then share a single-use QR code or link. Only a guardian can add a gymnast to the group.</p></div></div>
+    <div className="adult-panel-heading"><div><p className="section-kicker">GROUPS</p><h3 id="coach-groups-title">Training groups</h3><p>Add a gymnast you already coach directly, or share a single-use QR code or link when a guardian needs to approve the connection.</p></div></div>
     {error && <p className="inline-error" role="alert">{error}</p>}
 
     {created && <div className="qr-card" role="status">
@@ -709,10 +769,17 @@ function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
     </form>
 
     {roster === null ? <p className="adult-panel-empty">Loading groups…</p> : groups.length
-      ? <ul className="group-list">{groups.map(group => <li key={group.id}>
-        <div className="group-identity"><strong>{group.name}</strong><span>{group.categoryName} · {group.children.length} {group.children.length === 1 ? 'gymnast' : 'gymnasts'}</span>{group.children.length > 0 && <small>{group.children.map(child => `${child.firstName} ${child.lastInitial}`).join(', ')}</small>}</div>
-        <button type="button" className="button secondary" disabled={!!busy} onClick={() => void makeInvitation(group.id)}>{busy === group.id ? 'Creating…' : 'Invite'}</button>
-      </li>)}</ul>
+      ? <ul className="group-list">{groups.map(group => {
+        const available = children.filter(child => !group.children.some(member => member.id === child.id))
+        return <li key={group.id}>
+          <div className="group-identity"><strong>{group.name}</strong><span>{group.categoryName} · {group.children.length} {group.children.length === 1 ? 'gymnast' : 'gymnasts'}</span></div>
+          <div className="group-controls">
+            {group.children.length > 0 && <ul className="group-members">{group.children.map(child => <li key={child.id}><span>{child.firstName} {child.lastInitial}</span><button type="button" className="text-button" disabled={!!busy} onClick={() => void removeMember(group.id, child.id)}>{busy === `member-${group.id}` ? 'Working…' : 'Remove'}</button></li>)}</ul>}
+            {available.length > 0 && <div className="group-member-add"><select aria-label={`Add a linked gymnast to ${group.name}`} value={memberDrafts[group.id] ?? ''} onChange={event => setMemberDrafts(current => ({ ...current, [group.id]: event.target.value }))}><option value="">Choose a linked gymnast</option>{available.map(child => <option key={child.id} value={child.id}>{child.firstName} {child.lastInitial}</option>)}</select><button type="button" className="button secondary" disabled={!!busy || !memberDrafts[group.id]} onClick={() => void addMember(group.id)}>{busy === `member-${group.id}` ? 'Adding…' : 'Add'}</button></div>}
+            <button type="button" className="button secondary" disabled={!!busy} onClick={() => void makeInvitation(group.id)}>{busy === group.id ? 'Creating…' : 'Invite'}</button>
+          </div>
+        </li>
+      })}</ul>
       : <p className="adult-panel-empty">No groups yet. Add one above to invite a gymnast.</p>}
 
     {invitations.length > 0 && <div className="invite-history">
@@ -797,7 +864,29 @@ function StatusControl({ skill, level, state, coach, edit, mode }: { skill: Skil
   </div>
 }
 
-function SkillCard({ skill, event, state, focus, coach, edit, setText, mode }: { skill: Skill; event: EventData; state: State; focus: number; coach: boolean; edit: EditStatus; setText: (id: string, key: 'n' | 'm', value: string) => void; mode?: 'rec' | 'competitive' }) {
+function SkillCard({ skill, event, state, focus, coach, edit, setText, mode, note, canEditNote, onSaveNote }: {
+  skill: Skill; event: EventData; state: State; focus: number; coach: boolean; edit: EditStatus;
+  setText: (id: string, key: 'n' | 'm', value: string) => void; mode?: 'rec' | 'competitive';
+  note?: NoteEntry; canEditNote?: boolean; onSaveNote?: (skillKey: string, body: string) => Promise<NoteEntry>;
+}) {
+  const [noteOpen, setNoteOpen] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [savingNote, setSavingNote] = useState(false)
+  const [noteError, setNoteError] = useState('')
+  const saveInlineNote = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text || !onSaveNote || savingNote) return
+    setSavingNote(true)
+    setNoteError('')
+    try {
+      await onSaveNote(skill.id, text)
+      setDraft('')
+      setNoteOpen(false)
+    } catch (reason) {
+      setNoteError(reason instanceof Error ? reason.message : 'Could not save that note.')
+    } finally { setSavingNote(false) }
+  }
   return <article className={`skill-card ${skill.roles[focus] ? 'current-skill' : ''}`} style={{ '--accent': event.color } as React.CSSProperties}>
     <div className="skill-top">
       <Draw skill={skill} color={event.color} />
@@ -808,13 +897,37 @@ function SkillCard({ skill, event, state, focus, coach, edit, setText, mode }: {
       </div>
     </div>
     <p className="counts"><strong>{event.id === 'vt' && Object.values(skill.roles).some(role => role.kind === 'Start value') ? 'Start value' : 'Where it counts'}</strong><span>{ranges(skill)}</span></p>
+    {canEditNote && <div className="skill-note-tools">
+      <button type="button" className={`skill-note-bubble ${note ? 'has-note' : ''}`} aria-expanded={noteOpen} onClick={() => setNoteOpen(open => !open)}>{note ? 'Note' : 'Add note'}</button>
+      {noteOpen && note && <div className="skill-note-popover"><p>{note.body}</p><small>{note.author.username}{note.lastEditedBy && note.lastEditedBy.username !== note.author.username ? ` · edited by ${note.lastEditedBy.username}` : ''}</small></div>}
+      {noteOpen && !note && <form className="skill-note-form" onSubmit={saveInlineNote}><textarea required maxLength={2000} rows={3} value={draft} onChange={event => setDraft(event.target.value)} placeholder="What should the family remember?"/><div className="note-actions"><button type="submit" className="button primary" disabled={savingNote || !draft.trim()}>{savingNote ? 'Saving…' : 'Save note'}</button><button type="button" className="button secondary" onClick={() => setNoteOpen(false)}>Cancel</button></div></form>}
+      {noteError && <p className="inline-error" role="alert">{noteError}</p>}
+    </div>}
     {statusLevels(skill).map(level => <StatusControl key={level} skill={skill} level={level} state={state} coach={coach} edit={edit} mode={mode}/>)}
   </article>
 }
 
-function EventView({ event: rawEvent, state, coach, edit, setText, mode }: { event: EventData; state: State; coach: boolean; edit: EditStatus; setText: (id: string, key: 'n' | 'm', value: string) => void; mode?: 'rec' | 'competitive' }) {
+function EventView({ event: rawEvent, state, coach, edit, setText, mode, notesChildId }: {
+  event: EventData; state: State; coach: boolean; edit: EditStatus;
+  setText: (id: string, key: 'n' | 'm', value: string) => void; mode?: 'rec' | 'competitive'; notesChildId?: string;
+}) {
   const event = eventForMode(rawEvent, mode)
   const [only, setOnly] = useState(false)
+  const [notes, setNotes] = useState<NoteEntry[]>([])
+  const [notesError, setNotesError] = useState('')
+  useEffect(() => {
+    if (!notesChildId) { setNotes([]); setNotesError(''); return }
+    let cancelled = false
+    fetchNotes(notesChildId).then(result => { if (!cancelled) setNotes(result.notes) })
+      .catch(reason => { if (!cancelled) setNotesError(reason instanceof Error ? reason.message : 'Could not load skill notes.') })
+    return () => { cancelled = true }
+  }, [notesChildId])
+  const saveInlineNote = async (skillKey: string, body: string) => {
+    if (!notesChildId) throw new Error('Notes are not available here.')
+    const result = await saveNote(notesChildId, skillKey, body)
+    setNotes(current => [result.note, ...current.filter(note => note.skillKey !== result.note.skillKey)])
+    return result.note
+  }
   const p = progressForMode(state, event, mode), current = p.current
   const visible = event.skills.filter(skill => mode === 'rec' || !only || !!skill.roles[p.focus])
   const categories = [...new Set(visible.map(skill => skill.category))]
@@ -828,10 +941,10 @@ function EventView({ event: rawEvent, state, coach, edit, setText, mode }: { eve
       {p.focus >= 6 && <p className="rough-note"><CircleHelp size={16}/> Rough guide: check with the coach that the four element groups are covered.</p>}
     </section>}
     {mode !== 'rec' && <Reference event={event} focus={p.focus} eligible={p.eligible.max} />}
-    <div className="skill-heading"><div><h3>{mode === 'rec' ? 'Rec skill sign-offs' : 'Skill sign-offs'}</h3><p>{mode === 'rec' ? 'Learning: introduced · Practicing: working on it · Star Skill: adult-approved (PIN)' : 'Learning: introduced, lots of support · Practicing: minimal support · Competing: coach-approved (PIN)'}</p></div>{mode !== 'rec' && <button className={`filter-button ${only ? 'active' : ''}`} aria-pressed={only} onClick={() => setOnly(!only)}>{only ? <Check size={15}/> : null} Only {p.focus}N skills</button>}</div>
+    <div className="skill-heading"><div><h3>{mode === 'rec' ? 'Rec skill sign-offs' : 'Skill sign-offs'}</h3><p>{mode === 'rec' ? 'Learning: introduced · Practicing: working on it · Star Skill: adult-approved (PIN)' : 'Learning: introduced, lots of support · Practicing: minimal support · Competing: coach-approved (PIN)'}</p>{notesError && <p className="inline-error" role="alert">{notesError}</p>}</div>{mode !== 'rec' && <button className={`filter-button ${only ? 'active' : ''}`} aria-pressed={only} onClick={() => setOnly(!only)}>{only ? <Check size={15}/> : null} Only {p.focus}N skills</button>}</div>
     {categories.length ? categories.map(category => {
       const skills = visible.filter(skill => skill.category === category)
-       return <section className="category" key={category}><div className="category-title"><h3>{category}</h3><span>{skills.length} {skills.length === 1 ? 'skill' : 'skills'}</span></div><div className="skills">{skills.map(skill => <SkillCard key={skill.id} skill={skill} event={event} state={state} focus={p.focus} coach={coach} edit={edit} setText={setText} mode={mode}/>)}</div></section>
+       return <section className="category" key={category}><div className="category-title"><h3>{category}</h3><span>{skills.length} {skills.length === 1 ? 'skill' : 'skills'}</span></div><div className="skills">{skills.map(skill => <SkillCard key={skill.id} skill={skill} event={event} state={state} focus={p.focus} coach={coach} edit={edit} setText={setText} mode={mode} note={notes.find(note => note.skillKey === skill.id)} canEditNote={!!notesChildId} onSaveNote={saveInlineNote}/>)}</div></section>
     }) : <p className="empty-recent">No skills at this level yet. Turn off the filter to see every skill.</p>}
   </main>
 }
@@ -1096,7 +1209,7 @@ function familyProgressSummary(child: ChildProfile, entries: ProgressEntry[]) {
   }
 }
 
-function FamilyDashboard({ children, select, addChild, sessionExpired }: { children: ChildProfile[]; select: (id: string) => void; addChild?: () => void; sessionExpired: () => void }) {
+function FamilyDashboard({ children, select, addChild, sessionExpired, coachTools }: { children: ChildProfile[]; select: (id: string) => void; addChild?: () => void; sessionExpired: () => void; coachTools?: React.ReactNode }) {
   const [entries, setEntries] = useState<Record<string, ProgressEntry[]>>({})
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState<Set<string>>(new Set())
@@ -1133,6 +1246,7 @@ function FamilyDashboard({ children, select, addChild, sessionExpired }: { child
       <div className="little-star" aria-hidden="true">✳</div>
     </div>
     <AdultInboxPanel sessionExpired={sessionExpired}/>
+    {coachTools}
     <div className="family-heading"><div><h3>Your gymnasts</h3><p className="muted">{children.length} {children.length === 1 ? 'profile' : 'profiles'} · New profiles start in Rec</p></div>{addChild && <button className="button primary" type="button" onClick={addChild}>＋ Add child</button>}</div>
     <div className="family-cards">{children.map((child, index) => {
       const summary = familyProgressSummary(child, entries[child.id] ?? [])
@@ -1203,7 +1317,7 @@ function ChildHome({ child, state, dashboard, select }: {
     }
     return { ...state, status: statuses }
   }, [child.mode, dashboard.progress.entries, state])
-  const focus = dashboard.focus
+  const goals = dashboard.goals ?? (dashboard.focus ? [dashboard.focus] : [])
   const eventCards = events.map(rawEvent => {
     const event = eventForMode(rawEvent, child.mode)
     const progress = progressForMode(homeState, event, child.mode)
@@ -1229,10 +1343,14 @@ function ChildHome({ child, state, dashboard, select }: {
       <div className="child-focus-star" aria-hidden="true">✳</div>
       <div className="child-focus-copy">
         <p className="section-kicker">MY FOCUS</p>
-        <h3 id="child-focus-title">{focus?.text ?? 'Choose one thing to explore'}</h3>
-        <p>{focus ? 'A parent or coach picked this as a place to put your attention.' : 'When a parent or coach adds a goal, it will appear here. You can still explore any skill below.'}</p>
+        {goals.length
+          ? <ul className="child-focus-list">{goals.map(goal => <li key={goal.slot}>
+            <h3 id={goal === goals[0] ? 'child-focus-title' : undefined}>{goal.text}</h3>
+            <span className="child-focus-slot" aria-label={`Focus ${goal.slot}`}>Focus {goal.slot}</span>
+          </li>)}</ul>
+          : <><h3 id="child-focus-title">Choose one thing to explore</h3><p>When a parent or coach adds a goal, it will appear here. You can still explore any skill below.</p></>}
       </div>
-      <span className="child-focus-slot" aria-label={focus ? `Focus ${focus.slot}` : 'No focus assigned'}>{focus ? `Focus ${focus.slot}` : 'Open'}</span>
+      {!goals.length && <span className="child-focus-slot" aria-label="No focus assigned">Open</span>}
     </section>
 
     <section className="child-home-section" aria-labelledby="child-skills-title">
@@ -1307,7 +1425,7 @@ function App() {
   const [remotePin, setRemotePin] = useState('')
   const [authOpen, setAuthOpen] = useState(false)
   const [inviteToken, setInviteToken] = useState(() => invitePathToken())
-  const [joinToken, setJoinToken] = useState(() => joinPathToken())
+  const [joinToken, setJoinToken] = useState(() => readJoinToken())
   const [adultUnlockOpen, setAdultUnlockOpen] = useState(false)
   const [pinSetupOpen, setPinSetupOpen] = useState(false)
   const [childSetupOpen, setChildSetupOpen] = useState(false)
@@ -1465,9 +1583,10 @@ function App() {
 
   const handleGroupJoined = (childId: string, groupName: string) => {
     setJoinToken('')
+    forgetJoinToken()
     setSelectedChildId(childId)
     setTab('overview')
-    setToast(`Joined ${groupName}. Your coach can now include this gymnast in the group.`)
+    setToast(`Joined ${groupName}. The coach can now include this gymnast in the group.`)
     void loadCloud()
   }
 
@@ -1678,7 +1797,7 @@ function App() {
       <button aria-current={tab === 'overview' ? 'page' : undefined} className={tab === 'overview' ? 'selected' : ''} onClick={() => navigate('overview')}><Sparkles size={16}/> Overview</button>
       {events.map(event => <button key={event.id} aria-current={tab === event.id ? 'page' : undefined} className={tab === event.id ? 'selected' : ''} style={{ '--accent': event.color } as React.CSSProperties} onClick={() => navigate(event.id)}><span className="tab-dot"/> {event.title}</button>)}
     </div></nav>
-      {sessionEnded ? <SessionEndedState signIn={() => setAuthOpen(true)} continueGuest={() => { setSessionEnded(false); setToast('Continuing with local progress.') }}/> : joinToken && !account ? <GroupInviteLanding onAuth={() => setAuthOpen(true)}/> : joinToken && !childSessionId ? <GroupInvitePanel token={joinToken} children={cloudChildren} onJoined={handleGroupJoined} onDismiss={() => setJoinToken('')} sessionExpired={endAccountSession}/> : inviteToken && !account ? <InviteLanding onAuth={() => setAuthOpen(true)}/> : inviteToken && !childSessionId ? <CoachInvitePanel initialToken={inviteToken} onLinked={handleInviteLinked} onDismiss={() => setInviteToken('')} sessionExpired={endAccountSession}/> : account && childSessionId ? active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : remoteChild ? <ChildHomeLoader child={remoteChild} state={displayState} select={navigate} sessionExpired={endAccountSession}/> : <main className="child-home child-home-state" id="main"><h2>Your child view is loading.</h2></main> : account && !remoteChild && !cloudChildren.length && canCreateChild ? <ChildSetup created={child => { setCloudChildren([child]); setToast('Gymnast profile created.') }}/> : account && !remoteChild && !cloudChildren.length ? <AccountEmptyState canCreate={canCreateChild} isCoach={isCoachAccount} inviteEntry={isCoachAccount ? <><CoachInvitePanel onLinked={handleInviteLinked} sessionExpired={endAccountSession}/><CoachGroupsPanel sessionExpired={endAccountSession}/></> : undefined}/> : account && !remoteChild ? <FamilyDashboard children={cloudChildren} select={childId => { setSelectedChildId(childId); setTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} addChild={canCreateChild ? () => setChildSetupOpen(true) : undefined} sessionExpired={endAccountSession}/> : active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : <Overview state={displayState} mode={viewMode} select={navigate} adultTools={account && adultSession && remoteChild ? <><AdultFeedbackPanel child={remoteChild} sessionExpired={endAccountSession}/>{remoteChild.access === 'guardian' && <AdultCoachesPanel child={remoteChild} sessionExpired={endAccountSession}/>}{remoteChild.access === 'coach' && <CoachGroupsPanel sessionExpired={endAccountSession}/>}</> : undefined}/>}
+      {sessionEnded ? <SessionEndedState signIn={() => setAuthOpen(true)} continueGuest={() => { setSessionEnded(false); setToast('Continuing with local progress.') }}/> : joinToken && childSessionId ? <InviteChildGate onReturn={() => setAdultUnlockOpen(true)}/> : joinToken && !account ? <GroupInviteLanding onAuth={() => setAuthOpen(true)}/> : joinToken ? <GroupInvitePanel token={joinToken} children={cloudChildren} onJoined={handleGroupJoined} onDismiss={() => { setJoinToken(''); forgetJoinToken() }} sessionExpired={endAccountSession}/> : inviteToken && childSessionId ? <InviteChildGate onReturn={() => setAdultUnlockOpen(true)}/> : inviteToken && !account ? <InviteLanding onAuth={() => setAuthOpen(true)}/> : inviteToken ? <CoachInvitePanel initialToken={inviteToken} onLinked={handleInviteLinked} onDismiss={() => setInviteToken('')} sessionExpired={endAccountSession}/> : account && childSessionId ? active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : remoteChild ? <ChildHomeLoader child={remoteChild} state={displayState} select={navigate} sessionExpired={endAccountSession}/> : <main className="child-home child-home-state" id="main"><h2>Your child view is loading.</h2></main> : account && !remoteChild && !cloudChildren.length && canCreateChild ? <ChildSetup created={child => { setCloudChildren([child]); setToast('Gymnast profile created.') }}/> : account && !remoteChild && !cloudChildren.length ? <AccountEmptyState canCreate={canCreateChild} isCoach={isCoachAccount} inviteEntry={isCoachAccount ? <><CoachInvitePanel onLinked={handleInviteLinked} sessionExpired={endAccountSession}/><CoachGroupsPanel sessionExpired={endAccountSession}/></> : undefined}/> : account && !remoteChild ? <FamilyDashboard children={cloudChildren} select={childId => { setSelectedChildId(childId); setTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} addChild={canCreateChild ? () => setChildSetupOpen(true) : undefined} sessionExpired={endAccountSession} coachTools={isCoachAccount ? <CoachGroupsPanel sessionExpired={endAccountSession}/> : undefined}/> : active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText} notesChildId={adultSession && remoteChild?.mode === 'competitive' ? remoteChild.id : undefined}/> : <Overview state={displayState} mode={viewMode} select={navigate} adultTools={account && adultSession && remoteChild ? <><AdultFeedbackPanel child={remoteChild} sessionExpired={endAccountSession}/>{remoteChild.access === 'guardian' && <AdultCoachesPanel child={remoteChild} sessionExpired={endAccountSession}/>}{remoteChild.access === 'coach' && <CoachGroupsPanel sessionExpired={endAccountSession}/>}</> : undefined}/>}
       <footer className="footer"><div className="footer-inner"><div><strong>Keep your progress close.</strong><p>{childSessionId ? 'This child view shows only this gymnast’s account-backed progress.' : account ? (isCoachAccount ? 'Your coach account shows only gymnasts whose guardians have linked you.' : 'Your signed-in profile is backed up to your family account. Export a local snapshot if needed.') : 'Saved on this device. Back up your skills if you change devices or clear your browser.'}</p></div>{!childSessionId && !isCoachAccount && <div className="footer-buttons"><button onClick={backup}><CloudDownload size={17}/> {account ? 'Export snapshot' : 'Back up'}</button>{!account && <><button ref={restoreButton} onClick={() => { previousFocus.current = restoreButton.current; fileInput.current?.click() }}><CloudUpload size={17}/> Restore</button><input type="file" accept=".json,application/json" ref={fileInput} hidden onChange={e => openRestore(e.target.files?.[0])}/></>}</div>}</div><p className="source-note">Based on the NGA Men’s Technical Handbook (Aug 2026) and draft judging worksheets built from it. This is not an official NGA form.</p></footer>
      {dialog && !pinOpen && <ApprovalModal key={`${dialog.skill.id}-${dialog.level}`} dialog={dialog} state={displayState} close={() => setDialog(null)} save={saveApproval} remove={removeApproval}/>}
      {pinOpen && <PinModal pinHash={remoteChild ? 'remote' : state.pin} remote={!!remoteChild} hasRemotePin={remoteHasPin} close={() => { setPinOpen(false); pendingCoachAction.current = null }} signedIn={(hash, pin) => {

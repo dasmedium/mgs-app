@@ -129,6 +129,92 @@ test('group invitations can be revoked or expire, and revoked links remove roste
   assert.equal(members.some((member: any) => member.id === childId), false)
 })
 
+test('inbox marks a coach request resolved after guardian confirmation', async () => {
+  const { call, coach, parent, childId } = await setupGroup()
+  const invitation = await call('POST', `/v1/children/${childId}/invitations`, {
+    token: parent.token,
+    body: {},
+  })
+  assert.equal(invitation.status, 201)
+  const redeemed = await call('POST', `/v1/invitations/${invitation.body.invitation.token}/redeem`, {
+    token: coach.token,
+  })
+  assert.equal(redeemed.status, 201)
+  assert.equal(redeemed.body.status, 'pending')
+
+  const before = await call('GET', '/v1/inbox', { token: parent.token })
+  assert.equal(before.status, 200)
+  const request = before.body.items.find((item: { type: string; refId: string }) =>
+    item.type === 'coach_link_requested' && item.refId === coach.account.id)
+  assert.ok(request)
+  assert.equal(request.resolved, false)
+
+  const confirmed = await call('POST', `/v1/children/${childId}/coaches/${coach.account.id}/confirm`, {
+    token: parent.token,
+  })
+  assert.equal(confirmed.status, 200)
+
+  const after = await call('GET', '/v1/inbox', { token: parent.token })
+  const resolved = after.body.items.find((item: { id: string }) => item.id === request.id)
+  assert.ok(resolved)
+  assert.equal(resolved.resolved, true)
+
+  const repeated = await call('POST', `/v1/children/${childId}/coaches/${coach.account.id}/confirm`, {
+    token: parent.token,
+  })
+  assert.equal(repeated.status, 404)
+})
+
+test('a coach can add and remove an already linked gymnast from a group', async () => {
+  const context = await setupGroup()
+  const { call, coach, parent, childId, groupId } = context
+  const invitation = await call('POST', `/v1/coach/groups/${groupId}/invitations`, { token: coach.token })
+  assert.equal(invitation.status, 201)
+  const linked = await call('POST', `/v1/group-invitations/${invitation.body.invitation.token}/redeem`, {
+    token: parent.token,
+    body: { childId },
+  })
+  assert.equal(linked.status, 201)
+
+  const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
+  assert.equal(roster.status, 200)
+  const categoryId = roster.body.categories[0].id as string
+  const second = await call('POST', `/v1/coach/categories/${categoryId}/groups`, {
+    token: coach.token,
+    body: { name: 'Wednesday Squad' },
+  })
+  assert.equal(second.status, 201)
+  const secondId = second.body.group.id as string
+
+  const added = await call('POST', `/v1/coach/groups/${secondId}/children`, {
+    token: coach.token,
+    body: { childId },
+  })
+  assert.equal(added.status, 201)
+  const afterAdd = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const addedGroup = afterAdd.body.categories
+    .flatMap((category: { groups: Array<{ id: string; children: Array<{ id: string }> }> }) => category.groups)
+    .find((group: { id: string }) => group.id === secondId)
+  assert.equal(addedGroup.children.some((child: { id: string }) => child.id === childId), true)
+
+  const removed = await call('DELETE', `/v1/coach/groups/${secondId}/children/${childId}`, {
+    token: coach.token,
+  })
+  assert.equal(removed.status, 200)
+  const afterRemove = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const removedGroup = afterRemove.body.categories
+    .flatMap((category: { groups: Array<{ id: string; children: Array<{ id: string }> }> }) => category.groups)
+    .find((group: { id: string }) => group.id === secondId)
+  assert.equal(removedGroup.children.some((child: { id: string }) => child.id === childId), false)
+
+  const outsider = await registerAdult(call, { roles: ['coach'], username: 'outsidercoach' })
+  const denied = await call('POST', `/v1/coach/groups/${secondId}/children`, {
+    token: outsider.token,
+    body: { childId },
+  })
+  assert.equal(denied.status, 404)
+})
+
 test('group invitation preview limiter returns 429 after the configured window quota', async () => {
   const { call, coach, parent, groupId } = await setupGroup()
   const created = await call('POST', `/v1/coach/groups/${groupId}/invitations`, { token: coach.token })

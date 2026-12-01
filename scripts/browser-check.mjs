@@ -235,14 +235,33 @@ try {
    await authPage.getByRole('button', { name: 'Change signing PIN', exact: true }).waitFor()
    assert.equal(await authPage.getByRole('button', { name: 'Return to Adult view', exact: true }).count(), 0)
 
-   // Adult goals and notes write through the account-backed endpoints and survive reload.
+   // Adult goals write through the account-backed endpoints and survive reload.
+   // Notes are intentionally unavailable while the profile is Rec-only.
    await authPage.getByLabel('Focus 1', { exact: true }).fill('Steady cartwheel')
    await authPage.locator('.goal-row').filter({ has: authPage.getByLabel('Focus 1', { exact: true }) }).getByRole('button', { name: 'Save', exact: true }).click()
+   assert.equal(await authPage.getByRole('heading', { name: 'Notes', exact: true }).count(), 0)
+
+   // Move the synthetic profile to Competitive through the account API, then
+   // verify notes become available only after the mode change.
+   const authToken = await authPage.evaluate(() => sessionStorage.getItem('mgs-api-session-v1'))
+   const authChildren = await (await fetch(`${origin}/v1/children`, { headers: { Authorization: `Bearer ${authToken}` } })).json()
+   const authChildId = authChildren.children[0].id
+   const upgrade = await fetch(`${origin}/v1/children/${authChildId}/mode-upgrade`, {
+     method: 'POST', headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' }, body: '{}',
+   })
+   assert.equal(upgrade.status, 200)
+   const approval = await fetch(`${origin}/v1/children/${authChildId}/mode-upgrade/approve`, {
+     method: 'POST', headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: '1234' }),
+   })
+   assert.equal(approval.status, 200)
+   await authPage.reload({ waitUntil: 'networkidle' })
+   await authPage.getByRole('button', { name: /Browser Child C/ }).click()
+   await authPage.getByRole('heading', { name: 'Notes', exact: true }).waitFor()
    await authPage.getByLabel('Skill', { exact: true }).selectOption('fx-cartwheel-step-in-backward')
    await authPage.getByLabel('Observation', { exact: true }).fill('Keep the leading hand steady.')
    await authPage.getByRole('button', { name: 'Add note', exact: true }).click()
    await authPage.getByText('Keep the leading hand steady.', { exact: true }).waitFor()
-   // Rec-mode notes stay editable; "From Rec" only applies after Competitive activation.
+   // Competitive notes stay editable with the existing note form.
    await authPage.getByRole('button', { name: 'Edit', exact: true }).waitFor()
    await authPage.reload({ waitUntil: 'networkidle' })
    await authPage.getByRole('button', { name: /Browser Child C/ }).click()
@@ -340,7 +359,7 @@ try {
    await invitePage.getByRole('heading', { name: 'Coach invitation', exact: true }).waitFor()
    await invitePage.waitForFunction(() => location.pathname === '/')
    await invitePage.getByRole('heading', { name: 'Phase Child C', exact: true }).waitFor()
-   await invitePage.getByRole('button', { name: 'Request access', exact: true }).click()
+   await invitePage.getByRole('button', { name: 'Accept invitation', exact: true }).click()
    await invitePage.getByText('Access requested. The family must confirm before the gymnast appears.', { exact: true }).waitFor()
    await invitePage.getByRole('heading', { name: 'No linked gymnasts yet', exact: true }).waitFor()
 
@@ -399,15 +418,34 @@ try {
     await groupJoinPage.goto(groupLink, { waitUntil: 'networkidle' })
     await groupJoinPage.getByRole('heading', { name: 'Join a coach’s group', exact: true }).waitFor()
     await groupJoinPage.waitForFunction(() => location.pathname === '/')
-    await groupJoinPage.getByLabel('Which gymnast is joining?', { exact: true }).selectOption({ label: 'Phase Child C · Rec' })
+    await groupJoinPage.locator('.group-join-form select').selectOption({ label: 'Phase Child C · Rec' })
     await groupJoinPage.getByRole('checkbox').check()
     await groupJoinPage.getByRole('button', { name: 'Join group', exact: true }).click()
     await groupJoinPage.getByText(/Joined Tuesday Squad\./).waitFor()
     await groupJoinPage.close()
 
+    await invitePage.reload({ waitUntil: 'networkidle' })
     await invitePage.getByText('Recent group invitations', { exact: true }).waitFor()
     await invitePage.getByText('Joined', { exact: true }).waitFor()
     assert.equal(await invitePage.getByText('Tuesday Squad', { exact: true }).count() > 0, true)
+
+    // The redeemed group link now appears as a linked gymnast. Reloading the
+    // coach page proves the membership is durable, then the coach adds the same
+    // already-linked gymnast to a second group without another invitation.
+    await invitePage.reload({ waitUntil: 'networkidle' })
+    await invitePage.getByRole('combobox', { name: 'Gymnast profile', exact: true }).selectOption({ label: 'Phase Child C' })
+    await invitePage.getByRole('heading', { name: 'Training groups', exact: true }).waitFor()
+    const joinedGroup = invitePage.locator('.group-list li').filter({ hasText: 'Tuesday Squad' })
+    await joinedGroup.getByText('Phase Child C', { exact: false }).waitFor()
+
+    await invitePage.getByLabel('New group name', { exact: true }).fill('Wednesday Squad')
+    await invitePage.getByRole('button', { name: 'Add group', exact: true }).click()
+    const secondGroup = invitePage.locator('.group-list li').filter({ hasText: 'Wednesday Squad' })
+    await secondGroup.waitFor()
+    await secondGroup.getByLabel('Add a linked gymnast to Wednesday Squad', { exact: true }).selectOption({ label: 'Phase Child C' })
+    await secondGroup.getByRole('button', { name: 'Add', exact: true }).click()
+    await secondGroup.getByText('Phase Child C', { exact: false }).waitFor()
+
     assert.deepEqual(guardianErrors, [])
     assert.deepEqual(inviteErrors, [])
    await invitePage.close()

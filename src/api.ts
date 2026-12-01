@@ -64,6 +64,7 @@ export type InboxItem = {
   refId: string
   createdAt: string
   readAt: string | null
+  resolved: boolean
 }
 
 export type CoachLink = {
@@ -426,6 +427,20 @@ export async function createCoachGroup(categoryId: string, name: string) {
   return request<{ group: { id: string; name: string; children: CoachRosterChild[] } }>(
     `/v1/coach/categories/${encodeURIComponent(categoryId)}/groups`,
     { method: 'POST', body: JSON.stringify({ name }) },
+  )
+}
+
+export async function addGroupMember(groupId: string, childId: string) {
+  return request<{ added: boolean }>(`/v1/coach/groups/${encodeURIComponent(groupId)}/children`, {
+    method: 'POST',
+    body: JSON.stringify({ childId }),
+  })
+}
+
+export async function removeGroupMember(groupId: string, childId: string) {
+  return request<{ removed: boolean }>(
+    `/v1/coach/groups/${encodeURIComponent(groupId)}/children/${encodeURIComponent(childId)}`,
+    { method: 'DELETE' },
   )
 }
 

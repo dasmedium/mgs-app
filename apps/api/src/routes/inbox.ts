@@ -17,6 +17,7 @@ type InboxRow = {
   read_at: string | null
   first_name: string
   last_initial: string
+  link_status: string | null
 }
 
 const inboxView = (row: InboxRow) => ({
@@ -28,6 +29,8 @@ const inboxView = (row: InboxRow) => ({
   refId: row.ref_id,
   createdAt: row.created_at,
   readAt: row.read_at,
+  // A coach request is only actionable while the link is still pending.
+  resolved: row.type === 'coach_link_requested' ? row.link_status !== 'pending' : false,
 })
 
 export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
@@ -36,8 +39,13 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
     const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
     const recipient = ctx.childProfileId ?? ctx.account.id
     const rows = await deps.db.query<InboxRow>(
-      `SELECT i.*, cp.first_name, cp.last_initial FROM inbox_items i
+      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status
+         FROM inbox_items i
          JOIN child_profiles cp ON cp.id = i.child_id
+         LEFT JOIN coach_links cl
+           ON i.type = 'coach_link_requested'
+          AND cl.child_id = i.child_id
+          AND cl.coach_account_id = i.ref_id
         WHERE ${column} = $1
         ORDER BY i.created_at DESC
         LIMIT 100`,
@@ -75,8 +83,13 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
     const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
     const recipient = ctx.childProfileId ?? ctx.account.id
     const rows = await deps.db.query<InboxRow>(
-      `SELECT i.*, cp.first_name, cp.last_initial FROM inbox_items i
+      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status
+         FROM inbox_items i
          JOIN child_profiles cp ON cp.id = i.child_id
+         LEFT JOIN coach_links cl
+           ON i.type = 'coach_link_requested'
+          AND cl.child_id = i.child_id
+          AND cl.coach_account_id = i.ref_id
         WHERE i.id = $1 AND ${column} = $2`,
       [id, recipient],
     )

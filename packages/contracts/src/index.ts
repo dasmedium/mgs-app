@@ -173,6 +173,12 @@ export type ChildDashboardResponse = {
     version: number
     updatedAt: string
   } | null
+  goals: Array<{
+    slot: number
+    text: string
+    version: number
+    updatedAt: string
+  }>
   progress: {
     mode: 'rec' | 'competitive'
     pendingMode: 'rec' | 'competitive' | null

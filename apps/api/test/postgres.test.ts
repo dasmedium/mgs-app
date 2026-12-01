@@ -46,9 +46,10 @@ async function register(
   input: { role: 'parent' | 'coach'; pin?: string; tag: string },
 ) {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const email = `${input.role}-${suffix}@example.com`
   const response = await call('POST', '/v1/auth/register', {
     body: {
-      email: `${input.role}-${suffix}@example.com`,
+      email,
       password: 'correct-horse-battery',
       username: `pgtest${input.tag}${input.role}${Math.random().toString(36).slice(2, 6)}`,
       firstName: input.role === 'parent' ? 'Parent' : 'Coach',
@@ -59,7 +60,7 @@ async function register(
     },
   })
   assert.equal(response.status, 201)
-  return response.body as { token: string; account: { id: string; username: string } }
+  return { ...response.body as { token: string; account: { id: string; username: string } }, email }
 }
 
 function testRunTag() {
@@ -143,6 +144,15 @@ test('PostgreSQL never lets a concurrent unsigned update erase a sign-off', { sk
       body: { pin: '1234' },
     })
     assert.equal(unlocked.status, 200)
+    // Adult unlock revokes the child session, and starting a child session
+    // revokes the adult session used to start it. Use a separate adult session
+    // to open a fresh child session while keeping the unlocked token for signing.
+    const secondAdult = await call('POST', '/v1/auth/sign-in', {
+      body: { email: parent.email, password: 'correct-horse-battery' },
+    })
+    assert.equal(secondAdult.status, 200)
+    const freshChildSession = await call('POST', `/v1/children/${childId}/session`, { token: secondAdult.body.token })
+    assert.equal(freshChildSession.status, 201)
 
     const results = await Promise.all([
       call('POST', `/v1/children/${childId}/skills/${skillKey}/sign`, {
@@ -150,7 +160,7 @@ test('PostgreSQL never lets a concurrent unsigned update erase a sign-off', { sk
         body: { pin: '1234' },
       }),
       call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
-        token: childSession.body.token,
+        token: freshChildSession.body.token,
         body: { stage: 'prac' },
       }),
     ])

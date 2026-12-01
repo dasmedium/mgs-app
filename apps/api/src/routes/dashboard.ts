@@ -33,7 +33,7 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
       const viewerDob = access.guardian || access.viaChildSession ? child.dob : undefined
       const [goals, progress, updates] = await Promise.all([
         tx.query<GoalRow>(
-          `SELECT slot, text, version, updated_at FROM goals WHERE child_id = $1 ORDER BY slot LIMIT 1`,
+          `SELECT slot, text, version, updated_at FROM goals WHERE child_id = $1 ORDER BY slot`,
           [child.id],
         ),
         tx.query<ProgressRow & { username: string | null }>(
@@ -72,6 +72,12 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
           version: Number(goals.rows[0].version),
           updatedAt: goals.rows[0].updated_at,
         } : null,
+        goals: goals.rows.map(row => ({
+          slot: Number(row.slot),
+          text: row.text,
+          version: Number(row.version),
+          updatedAt: row.updated_at,
+        })),
         progress: {
           mode: child.mode,
           pendingMode: child.pending_mode,
