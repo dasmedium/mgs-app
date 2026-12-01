@@ -241,21 +241,10 @@ try {
    await authPage.locator('.goal-row').filter({ has: authPage.getByLabel('Focus 1', { exact: true }) }).getByRole('button', { name: 'Save', exact: true }).click()
    assert.equal(await authPage.getByRole('heading', { name: 'Notes', exact: true }).count(), 0)
 
-   // Move the synthetic profile to Competitive through the account API, then
-   // verify notes become available only after the mode change.
-   const authToken = await authPage.evaluate(() => sessionStorage.getItem('mgs-api-session-v1'))
-   const authChildren = await (await fetch(`${origin}/v1/children`, { headers: { Authorization: `Bearer ${authToken}` } })).json()
-   const authChildId = authChildren.children[0].id
-   const upgrade = await fetch(`${origin}/v1/children/${authChildId}/mode-upgrade`, {
-     method: 'POST', headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' }, body: '{}',
-   })
-   assert.equal(upgrade.status, 200)
-   const approval = await fetch(`${origin}/v1/children/${authChildId}/mode-upgrade/approve`, {
-     method: 'POST', headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: '1234' }),
-   })
-   assert.equal(approval.status, 200)
-   await authPage.reload({ waitUntil: 'networkidle' })
-   await authPage.getByRole('button', { name: /Browser Child C/ }).click()
+   // Move the synthetic profile to Competitive through the manual adult flow.
+   await authPage.getByRole('button', { name: 'Enable Competitive mode', exact: true }).click()
+   await authPage.getByLabel('Signing PIN', { exact: true }).fill('1234')
+   await authPage.getByRole('button', { name: 'Approve Competitive mode', exact: true }).click()
    await authPage.getByRole('heading', { name: 'Notes', exact: true }).waitFor()
    await authPage.getByLabel('Skill', { exact: true }).selectOption('fx-cartwheel-step-in-backward')
    await authPage.getByLabel('Observation', { exact: true }).fill('Keep the leading hand steady.')
@@ -404,6 +393,7 @@ try {
     // QR/link invitation for a selected gymnast.
     await invitePage.getByRole('heading', { name: 'Training groups', exact: true }).waitFor()
     await invitePage.getByLabel('New group name', { exact: true }).fill('Tuesday Squad')
+    await invitePage.getByLabel('Group type', { exact: true }).selectOption('competitive')
     await invitePage.getByRole('button', { name: 'Add group', exact: true }).click()
     await invitePage.getByText('Tuesday Squad', { exact: true }).waitFor()
     const groupRow = invitePage.locator('.group-list li').filter({ hasText: 'Tuesday Squad' })
@@ -419,9 +409,11 @@ try {
     await groupJoinPage.getByRole('heading', { name: 'Join a coach’s group', exact: true }).waitFor()
     await groupJoinPage.waitForFunction(() => location.pathname === '/')
     await groupJoinPage.locator('.group-join-form select').selectOption({ label: 'Phase Child C · Rec' })
-    await groupJoinPage.getByRole('checkbox').check()
+    await groupJoinPage.getByLabel('Guardian consent', { exact: true }).check()
+    await groupJoinPage.getByLabel('Also approve Competitive mode', { exact: true }).check()
+    await groupJoinPage.getByLabel('Signing PIN', { exact: true }).fill('1234')
     await groupJoinPage.getByRole('button', { name: 'Join group', exact: true }).click()
-    await groupJoinPage.getByText(/Joined Tuesday Squad\./).waitFor()
+    await groupJoinPage.getByText(/Joined Tuesday Squad and activated Competitive mode\./).waitFor()
     await groupJoinPage.close()
 
     await invitePage.reload({ waitUntil: 'networkidle' })
@@ -436,6 +428,7 @@ try {
     await invitePage.getByRole('combobox', { name: 'Gymnast profile', exact: true }).selectOption({ label: 'Phase Child C' })
     await invitePage.getByRole('heading', { name: 'Training groups', exact: true }).waitFor()
     const joinedGroup = invitePage.locator('.group-list li').filter({ hasText: 'Tuesday Squad' })
+    await joinedGroup.getByText('Competitive group', { exact: false }).waitFor()
     await joinedGroup.getByText('Phase Child C', { exact: false }).waitFor()
 
     await invitePage.getByLabel('New group name', { exact: true }).fill('Wednesday Squad')

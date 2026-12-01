@@ -103,6 +103,7 @@ export type CoachRosterChild = {
 export type CoachRosterGroup = {
   id: string
   name: string
+  mode: 'rec' | 'competitive'
   children: CoachRosterChild[]
 }
 
@@ -121,6 +122,7 @@ export type CoachGroupInvitation = {
   id: string
   groupId: string
   groupName: string
+  groupMode: 'rec' | 'competitive'
   categoryName: string
   createdAt: string
   expiresAt: string
@@ -134,12 +136,12 @@ export type CreatedGroupInvitation = {
   joinLink: string
   qrSvg: string
   expiresAt: string
-  group: { id: string; name: string; categoryName: string }
+  group: { id: string; name: string; mode: 'rec' | 'competitive'; categoryName: string }
   coach: { firstName: string; lastInitial: string; displayCode: string }
 }
 
 export type GroupInvitationPreview = {
-  group: { id: string; name: string; categoryName: string }
+  group: { id: string; name: string; mode: 'rec' | 'competitive'; categoryName: string }
   coach: { firstName: string; lastInitial: string; displayCode: string }
   expiresAt: string
   canRedeem: boolean
@@ -423,10 +425,10 @@ export async function coachRoster() {
   return request<CoachRoster>('/v1/coach/roster')
 }
 
-export async function createCoachGroup(categoryId: string, name: string) {
-  return request<{ group: { id: string; name: string; children: CoachRosterChild[] } }>(
+export async function createCoachGroup(categoryId: string, name: string, mode: 'rec' | 'competitive' = 'rec') {
+  return request<{ group: { id: string; name: string; mode: 'rec' | 'competitive'; children: CoachRosterChild[] } }>(
     `/v1/coach/categories/${encodeURIComponent(categoryId)}/groups`,
-    { method: 'POST', body: JSON.stringify({ name }) },
+    { method: 'POST', body: JSON.stringify({ name, mode }) },
   )
 }
 
@@ -442,6 +444,17 @@ export async function removeGroupMember(groupId: string, childId: string) {
     `/v1/coach/groups/${encodeURIComponent(groupId)}/children/${encodeURIComponent(childId)}`,
     { method: 'DELETE' },
   )
+}
+
+export async function updateCoachGroup(groupId: string, name: string, mode: 'rec' | 'competitive') {
+  return request<{ group: { id: string; name: string; mode: 'rec' | 'competitive' } }>(
+    `/v1/coach/groups/${encodeURIComponent(groupId)}`,
+    { method: 'PATCH', body: JSON.stringify({ name, mode }) },
+  )
+}
+
+export async function deleteCoachGroup(groupId: string) {
+  return request<{ deleted: boolean }>(`/v1/coach/groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' })
 }
 
 export async function groupInvitations() {
@@ -466,9 +479,28 @@ export async function groupInvitationPreview(token: string) {
   return request<{ invitation: GroupInvitationPreview }>(`/v1/group-invitations/${encodeURIComponent(token)}`)
 }
 
-export async function redeemGroupInvitation(token: string, childId: string) {
-  return request<{ status: 'active'; group: { id: string; name: string; categoryName: string } }>(
+export async function redeemGroupInvitation(token: string, childId: string, options: { approveCompetitive?: boolean; pin?: string } = {}) {
+  return request<{
+    status: 'active'
+    childMode: 'rec' | 'competitive'
+    modeActivated: boolean
+    group: { id: string; name: string; mode: 'rec' | 'competitive'; categoryName: string }
+  }>(
     `/v1/group-invitations/${encodeURIComponent(token)}/redeem`,
-    { method: 'POST', body: JSON.stringify({ childId }) },
+    { method: 'POST', body: JSON.stringify({ childId, ...options }) },
   )
+}
+
+export async function requestModeUpgrade(childId: string) {
+  return request<{ child: ChildProfile }>(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function approveModeUpgrade(childId: string, pin: string) {
+  return request<{ child: ChildProfile }>(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ pin }),
+  })
 }

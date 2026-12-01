@@ -314,7 +314,11 @@ tr.age-ineligible.focus-row>th{box-shadow:inset 3px 0 var(--accent)}
 .qr-details h4{margin:0;color:#192c46;font-size:18px;letter-spacing:-.02em}
 .qr-details .field-hint{color:#5d7666;font-size:11px;line-height:1.5;margin:0}
 .qr-details .text-button{justify-self:start;margin-top:4px}
-.group-create-form{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr) auto}
+.group-create-form{grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,.7fr) auto}
+.mode-approve-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
+.mode-approve-form .field{display:grid;gap:5px;margin:0;color:#536477;font-size:11px;font-weight:900}
+.mode-approve-form .button{min-height:39px;white-space:nowrap}
+@media(max-width:560px){.mode-approve-form{grid-template-columns:1fr}.mode-approve-form .button{width:100%}}
 .group-create-form .field select{display:block;width:100%;height:41px;margin-top:5px;border:1px solid #d7e0e2;background:#fff;border-radius:9px;padding:8px 10px;color:#192c46}
 .group-list{display:grid;gap:8px;padding:0;margin:16px 0 0;list-style:none}
 .group-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px;border-radius:11px;background:#f7f8f5}
@@ -371,6 +375,12 @@ tr.age-ineligible.focus-row>th{box-shadow:inset 3px 0 var(--accent)}
 .group-member-add{display:flex;align-items:center;gap:6px;width:100%}
 .group-member-add select{min-width:0;flex:1;height:34px;border:1px solid #d7e0e2;border-radius:8px;background:#fff;padding:5px 7px;color:#192c46;font-size:10px}
 .group-member-add .button{min-height:34px;padding:5px 9px;font-size:10px}
+.group-edit-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;align-items:end;gap:10px;width:100%}
+.group-edit-form .field{display:grid;gap:5px;margin:0;color:#536477;font-size:10px;font-weight:900}
+.group-edit-form input,.group-edit-form select{height:34px;border:1px solid #d7e0e2;border-radius:8px;background:#fff;padding:5px 7px;color:#192c46;font-size:11px}
+.group-edit-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.group-edit-actions .button{min-height:34px;padding:5px 9px;font-size:10px}
+@media(max-width:840px){.group-edit-form{grid-template-columns:1fr}.group-edit-actions{width:100%}}
 @media(max-width:840px){
   .group-controls{width:100%;justify-content:flex-start}
 }

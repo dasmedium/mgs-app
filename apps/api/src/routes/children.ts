@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify'
 import { approveModeSchema, createChildSchema, updateChildSchema } from '@mgs/contracts'
-import { curriculumFor, isPrescribedVault, progressKey, publishedCurriculumFor, skillForProgressKey } from '@mgs/gymnastics'
+import { curriculumFor, publishedCurriculumFor } from '@mgs/gymnastics'
 import type { ChildAccess, ChildRow } from '../authorization'
 import {
-  addInbox, childAccess, childView, loadChild, requireAdultAccess, requireGuardian, verifyPin,
+  childAccess, childView, loadChild, requireAdultAccess, requireGuardian, verifyPin,
 } from '../authorization'
 import { clearSessionCookie, createSession, requireRole, resolveSession, revokeSession } from '../auth'
+import { activateCompetitive, requestCompetitiveUpgrade } from '../competitive'
 import { AppError, conflict } from '../errors'
 import { parse, stringParam } from '../http'
 import { displayCode, newId } from '../ids'
@@ -111,29 +112,11 @@ export function registerChildrenRoutes(app: FastifyInstance, deps: import('../au
     const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
     const child = access.child
     if (child.mode === 'competitive' && !child.pending_mode) throw conflict('already_competitive', 'This profile is already Competitive.')
-    if (!publishedCurriculumFor('competitive', child.division)) throw unavailable('competitive', child.division)
     if (child.pending_mode === 'competitive') return { child: childView(access, ctx) }
 
     const now = deps.now().toISOString()
     await deps.db.transaction(async tx => {
-      await tx.query(`UPDATE child_profiles SET pending_mode = 'competitive' WHERE id = $1`, [child.id])
-      await tx.query(
-        `INSERT INTO profile_events (id, child_id, type, actor_account_id, detail, occurred_at) VALUES ($1, $2, 'mode_upgrade_requested', $3, NULL, $4)`,
-        [newId(), child.id, ctx.account.id, now],
-      )
-      if (!access.guardian) {
-        const guardians = await tx.query<{ account_id: string }>(`SELECT account_id FROM guardian_links WHERE child_id = $1`, [child.id])
-        for (const guardian of guardians.rows) {
-          await addInbox(tx, {
-            adultRecipientId: guardian.account_id,
-            childId: child.id,
-            type: 'mode_upgrade_requested',
-            refType: 'child',
-            refId: child.id,
-            now,
-          })
-        }
-      }
+      await requestCompetitiveUpgrade(tx, deps, ctx, child, now)
     })
     return { child: childView(await childAccess(deps.db, ctx, child.id), ctx) }
   })
@@ -142,61 +125,17 @@ export function registerChildrenRoutes(app: FastifyInstance, deps: import('../au
     const ctx = await resolveSession(deps.db, req, deps.now())
     requireAdultAccess(ctx)
     const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
+    requireGuardian(access)
     const child = access.child
     if (child.mode === 'competitive') throw conflict('already_competitive', 'This profile is already Competitive.')
     if (child.pending_mode !== 'competitive') throw conflict('upgrade_not_requested', 'Request Competitive mode before approving it.')
-    const competitive = publishedCurriculumFor('competitive', child.division)
-    if (!competitive) throw unavailable('competitive', child.division)
     parse(approveModeSchema, req.body)
     const pin = (req.body as { pin: string }).pin
     await verifyPin(deps, ctx.account.id, pin)
 
     const now = deps.now().toISOString()
     await deps.db.transaction(async tx => {
-      const activated = await tx.query(
-        `UPDATE child_profiles
-            SET mode = 'competitive', pending_mode = NULL, curriculum_key = $2
-          WHERE id = $1 AND mode = 'rec' AND pending_mode = 'competitive'`,
-        [child.id, competitive.key],
-      )
-      if (!activated.rowCount) throw conflict('upgrade_not_requested', 'Request Competitive mode before approving it.')
-      const existingProgress = await tx.query<{ skill_key: string }>(
-        `SELECT skill_key FROM skill_progress WHERE child_id = $1`,
-        [child.id],
-      )
-      for (const row of existingProgress.rows) {
-        const skill = skillForProgressKey(row.skill_key)
-        const targetKey = skill && !isPrescribedVault(skill) ? progressKey('competitive', skill) : row.skill_key
-        if (targetKey !== row.skill_key) {
-          await tx.query(
-            `UPDATE skill_progress SET skill_key = $3, legacy = 0, version = version + 1, updated_at = $4
-              WHERE child_id = $1 AND skill_key = $2`,
-            [child.id, row.skill_key, targetKey, now],
-          )
-        }
-      }
-      await tx.query(
-        `UPDATE skill_progress SET legacy = 1, source_mode = 'rec', version = version + 1, updated_at = $2
-          WHERE child_id = $1`,
-        [child.id, now],
-      )
-      await tx.query(
-        `UPDATE skill_notes SET source_mode = 'rec'
-          WHERE child_id = $1`,
-        [child.id],
-      )
-      await tx.query(
-        `INSERT INTO profile_events (id, child_id, type, actor_account_id, detail, occurred_at) VALUES ($1, $2, 'mode_activated', $3, $4, $5)`,
-        [newId(), child.id, ctx.account.id, JSON.stringify({ curriculumKey: competitive.key }), now],
-      )
-      await addInbox(tx, {
-        childRecipientId: child.id,
-        childId: child.id,
-        type: 'mode_activated',
-        refType: 'child',
-        refId: child.id,
-        now,
-      })
+      await activateCompetitive(tx, deps, ctx, child, now)
     })
     return { child: childView(await childAccess(deps.db, ctx, child.id), ctx) }
   })

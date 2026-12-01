@@ -4,7 +4,7 @@ import Draw from './Draw'
 import { events, levelNames, recSkills, skillForProgressKey, validProgressKeys, vaultChart, ageEligibility, checklist, eligibilityDate, eventProgress, minAge, progressKey, type EventData, type Skill } from '@mgs/gymnastics'
 import { formatDate, highestStatus, isPrescribedVault, loadState, recentMarks, status, statusKey, statusLevels, storageKey, today, validateState, type Stage, type State } from './state'
 import { checkPin, coachActive, coachSessionMs, hashPin, validPin } from './coach'
-import { addGroupMember, ApiError, adultUnlock, apiToken, childDashboard as fetchChildDashboard, children as fetchChildren, clearApiToken, coachChildren as fetchCoachChildren, coachRoster as fetchCoachRoster, coaches as fetchCoaches, confirmCoach, createChild, createCoachGroup, createGroupInvitation, createInvitation, deleteGoal, deleteNote, goals as fetchGoals, groupInvitationPreview, groupInvitations as fetchGroupInvitations, inbox as fetchInbox, invitationPreview, markAllInboxRead, markInboxRead, me, notes as fetchNotes, progress as fetchProgress, redeemGroupInvitation, redeemInvitation, register as registerAccount, removeGroupMember, revokeCoach, revokeGroupInvitation, revokeSkill, saveGoal, saveNote, setAccountPin, setProgress, signIn, signOut, signSkill, startChildSession, type Account, type ChildProfile, type CoachGroupInvitation, type CoachLink, type CoachRoster, type CreatedGroupInvitation, type CreatedInvitation, type GoalEntry, type GroupInvitationPreview, type InboxItem, type InvitationPreview, type NoteEntry, type ProgressEntry } from './api'
+import { addGroupMember, ApiError, adultUnlock, apiToken, approveModeUpgrade, childDashboard as fetchChildDashboard, children as fetchChildren, clearApiToken, coachChildren as fetchCoachChildren, coachRoster as fetchCoachRoster, coaches as fetchCoaches, confirmCoach, createChild, createCoachGroup, createGroupInvitation, createInvitation, deleteCoachGroup, deleteGoal, deleteNote, goals as fetchGoals, groupInvitationPreview, groupInvitations as fetchGroupInvitations, inbox as fetchInbox, invitationPreview, markAllInboxRead, markInboxRead, me, notes as fetchNotes, progress as fetchProgress, redeemGroupInvitation, redeemInvitation, register as registerAccount, removeGroupMember, requestModeUpgrade, revokeCoach, revokeGroupInvitation, revokeSkill, saveGoal, saveNote, setAccountPin, setProgress, signIn, signOut, signSkill, startChildSession, updateCoachGroup, type Account, type ChildProfile, type CoachGroupInvitation, type CoachLink, type CoachRoster, type CreatedGroupInvitation, type CreatedInvitation, type GoalEntry, type GroupInvitationPreview, type InboxItem, type InvitationPreview, type NoteEntry, type ProgressEntry } from './api'
 
 type SignDialog = { skill: Skill; event: EventData; level: number }
 type EditStatus = (skill: Skill, level: number, next: Stage | null) => void
@@ -327,9 +327,60 @@ function AdultNotesPanel({ child, sessionExpired }: { child: ChildProfile; sessi
   </section>
 }
 
-function AdultFeedbackPanel({ child, sessionExpired }: { child: ChildProfile; sessionExpired: () => void }) {
+function CompetitiveModePanel({ child, sessionExpired, onChanged }: { child: ChildProfile; sessionExpired: () => void; onChanged?: () => void }) {
+  const [pending, setPending] = useState(child.pendingMode === 'competitive')
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const guardian = child.access === 'guardian'
+  useEffect(() => {
+    setPending(child.pendingMode === 'competitive')
+    setPin('')
+    setError('')
+  }, [child.id, child.pendingMode])
+  if (child.mode === 'competitive') return null
+
+  const request = async () => {
+    if (busy) return
+    setBusy('request')
+    setError('')
+    try {
+      const result = await requestModeUpgrade(child.id)
+      setPending(result.child.pendingMode === 'competitive')
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not request Competitive mode.')
+    } finally { setBusy('') }
+  }
+  const approve = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!pin.trim() || busy) return
+    setBusy('approve')
+    setError('')
+    try {
+      await approveModeUpgrade(child.id, pin)
+      setPin('')
+      onChanged?.()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not approve Competitive mode.')
+    } finally { setBusy('') }
+  }
+
+  return <section className="adult-panel mode-upgrade-panel" aria-labelledby="mode-upgrade-title">
+    <div className="adult-panel-heading"><div><p className="section-kicker">PROGRAM</p><h3 id="mode-upgrade-title">Competitive mode</h3><p>{guardian ? 'Rec profiles stay Rec until a guardian approves Competitive mode with their signing PIN.' : 'Ask the guardian to approve Competitive mode. A group membership alone never changes the program.'}</p></div></div>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    {!pending
+      ? <button type="button" className="button primary" disabled={!!busy} onClick={() => void request()}>{busy === 'request' ? 'Sending…' : guardian ? 'Enable Competitive mode' : 'Request Competitive mode'}</button>
+      : guardian
+        ? <form className="mode-approve-form" onSubmit={approve}><label className="field">Signing PIN <input type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={event => setPin(event.target.value)} placeholder="Enter your signing PIN" /></label><button type="submit" className="button primary" disabled={!!busy || !pin.trim()}>{busy === 'approve' ? 'Approving…' : 'Approve Competitive mode'}</button></form>
+        : <p className="invite-status" role="status">Request sent. The guardian must approve it with their signing PIN.</p>}
+  </section>
+}
+
+function AdultFeedbackPanel({ child, sessionExpired, onChanged }: { child: ChildProfile; sessionExpired: () => void; onChanged?: () => void }) {
   const who = child.access === 'coach' ? 'Coaching tools' : 'Adult tools'
-  return <section className="adult-feedback" aria-label={`${who} for ${child.firstName}`}><AdultGoalsPanel child={child} sessionExpired={sessionExpired}/>{child.mode === 'competitive' && <AdultNotesPanel child={child} sessionExpired={sessionExpired}/>}</section>
+  return <section className="adult-feedback" aria-label={`${who} for ${child.firstName}`}><AdultGoalsPanel child={child} sessionExpired={sessionExpired}/>{child.mode === 'rec' && <CompetitiveModePanel child={child} sessionExpired={sessionExpired} onChanged={onChanged}/>}{child.mode === 'competitive' && <AdultNotesPanel child={child} sessionExpired={sessionExpired}/>}</section>
 }
 
 const invitePathToken = () => {
@@ -568,15 +619,19 @@ function GroupInviteLanding({ onAuth }: { onAuth: () => void }) {
 function GroupInvitePanel({ token, children, onJoined, onDismiss, sessionExpired }: {
   token: string
   children: ChildProfile[]
-  onJoined: (childId: string, groupName: string) => void
+  onJoined: (childId: string, groupName: string, modeActivated: boolean) => void
   onDismiss: () => void
   sessionExpired: () => void
 }) {
   const [preview, setPreview] = useState<GroupInvitationPreview | null>(null)
   const [childId, setChildId] = useState('')
   const [consent, setConsent] = useState(false)
+  const [approveCompetitive, setApproveCompetitive] = useState(false)
+  const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const selectedChild = children.find(child => child.id === childId)
+  const canOfferCompetitive = preview?.group.mode === 'competitive' && selectedChild?.mode === 'rec'
 
   useEffect(() => {
     let cancelled = false
@@ -596,11 +651,16 @@ function GroupInvitePanel({ token, children, onJoined, onDismiss, sessionExpired
   const join = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!preview || !childId || !consent || busy) return
+    const approving = canOfferCompetitive && approveCompetitive
+    if (approving && !pin.trim()) {
+      setError('Enter your signing PIN to approve Competitive mode, or uncheck the option.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
-      const result = await redeemGroupInvitation(token, childId)
-      onJoined(childId, result.group.name)
+      const result = await redeemGroupInvitation(token, childId, approving ? { approveCompetitive: true, pin } : {})
+      onJoined(childId, result.group.name, result.modeActivated)
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) sessionExpired()
       else if (reason instanceof ApiError && (reason.status === 404 || reason.status === 410)) setError('That group invitation is no longer valid.')
@@ -614,15 +674,19 @@ function GroupInvitePanel({ token, children, onJoined, onDismiss, sessionExpired
     {!preview && busy && <p className="adult-panel-empty">Checking invitation…</p>}
     {preview && <>
       <div className="invite-preview">
-        <p className="section-kicker">{preview.group.categoryName}</p>
+        <p className="section-kicker">{preview.group.categoryName} · {preview.group.mode === 'competitive' ? 'Competitive group' : 'Rec group'}</p>
         <h4>{preview.group.name}</h4>
         <p>Coach {preview.coach.firstName} {preview.coach.lastInitial} · {preview.coach.displayCode} · expires {formatDateTime(preview.expiresAt)}</p>
       </div>
       {preview.canRedeem
         ? children.length
           ? <form className="group-join-form" onSubmit={join}>
-            <label className="field">Which gymnast is joining?<select value={childId} onChange={event => setChildId(event.target.value)}><option value="">Choose a gymnast</option>{children.map(child => <option key={child.id} value={child.id}>{child.firstName} {child.lastInitial} · {child.mode === 'rec' ? 'Rec' : 'Competitive'}</option>)}</select></label>
-            <label className="consent-row"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/><span>I’m this gymnast’s guardian and agree to share their first name, last initial, display code, and age with this coach. The coach never sees the birthday or family contact details.</span></label>
+            <label className="field">Which gymnast is joining?<select value={childId} onChange={event => { setChildId(event.target.value); setApproveCompetitive(false); setPin('') }}><option value="">Choose a gymnast</option>{children.map(child => <option key={child.id} value={child.id}>{child.firstName} {child.lastInitial} · {child.mode === 'rec' ? 'Rec' : 'Competitive'}</option>)}</select></label>
+            <label className="consent-row"><input type="checkbox" aria-label="Guardian consent" checked={consent} onChange={event => setConsent(event.target.checked)}/><span>I’m this gymnast’s guardian and agree to share their first name, last initial, display code, and age with this coach. The coach never sees the birthday or family contact details.</span></label>
+            {preview.group.mode === 'competitive' && selectedChild && <p className="field-hint">This is a Competitive group. Joining it does not change the gymnast’s program unless you approve Competitive mode below.</p>}
+            {canOfferCompetitive && <label className="consent-row"><input type="checkbox" aria-label="Also approve Competitive mode" checked={approveCompetitive} onChange={event => { setApproveCompetitive(event.target.checked); if (!event.target.checked) setPin('') }}/><span><strong>Also approve Competitive mode</strong> for this gymnast. This uses your signing PIN and preserves their Rec history as read-only evidence.</span></label>}
+            {canOfferCompetitive && approveCompetitive && <label className="field">Signing PIN <input type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={event => setPin(event.target.value)} placeholder="Enter your signing PIN" /></label>}
+            {preview.group.mode === 'competitive' && selectedChild?.mode === 'competitive' && <p className="field-hint">This gymnast is already in Competitive mode.</p>}
             <button type="submit" className="button primary" disabled={busy || !childId || !consent}>{busy ? 'Joining…' : 'Join group'}</button>
           </form>
           : <p className="adult-panel-empty">Add a gymnast profile first, then reopen this invitation.</p>
@@ -638,6 +702,11 @@ function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
   const [created, setCreated] = useState<CreatedGroupInvitation | null>(null)
   const [categoryId, setCategoryId] = useState('')
   const [groupName, setGroupName] = useState('')
+  const [groupMode, setGroupMode] = useState<'rec' | 'competitive'>('rec')
+  const [editingGroup, setEditingGroup] = useState('')
+  const [editName, setEditName] = useState('')
+  const [editMode, setEditMode] = useState<'rec' | 'competitive'>('rec')
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState('')
   const [memberDrafts, setMemberDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -669,12 +738,51 @@ function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
     setBusy('group')
     setError('')
     try {
-      await createCoachGroup(categoryId, groupName.trim())
+      await createCoachGroup(categoryId, groupName.trim(), groupMode)
       setGroupName('')
+      setGroupMode('rec')
       await load()
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) sessionExpired()
       else setError(reason instanceof Error ? reason.message : 'Could not create that group.')
+    } finally { setBusy('') }
+  }
+
+  const startEditGroup = (group: { id: string; name: string; mode: 'rec' | 'competitive' }) => {
+    setEditingGroup(group.id)
+    setEditName(group.name)
+    setEditMode(group.mode)
+    setConfirmDeleteGroup('')
+    setError('')
+  }
+
+  const saveGroup = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!editingGroup || !editName.trim() || busy) return
+    setBusy(`group-${editingGroup}`)
+    setError('')
+    try {
+      await updateCoachGroup(editingGroup, editName.trim(), editMode)
+      setEditingGroup('')
+      await load()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not update that group.')
+    } finally { setBusy('') }
+  }
+
+  const removeGroup = async (groupId: string) => {
+    if (busy) return
+    setBusy(`group-${groupId}`)
+    setError('')
+    try {
+      await deleteCoachGroup(groupId)
+      setEditingGroup('')
+      setConfirmDeleteGroup('')
+      await load()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not delete that group.')
     } finally { setBusy('') }
   }
 
@@ -754,7 +862,7 @@ function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
     {created && <div className="qr-card" role="status">
       <div className="qr-code" aria-label={`QR code for ${created.group.name}`} dangerouslySetInnerHTML={{ __html: created.qrSvg }}/>
       <div className="qr-details">
-        <p className="section-kicker">{created.group.categoryName}</p>
+        <p className="section-kicker">{created.group.categoryName} · {created.group.mode === 'competitive' ? 'Competitive group' : 'Rec group'}</p>
         <h4>{created.group.name}</h4>
         <p className="field-hint">Scan with a phone camera, or share the link. Works once and expires {formatDateTime(created.expiresAt)}.</p>
         <div className="invite-share"><label className="field">Join link <input readOnly value={created.joinLink} onFocus={event => event.currentTarget.select()}/></label><button type="button" className="button secondary" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button></div>
@@ -765,17 +873,33 @@ function CoachGroupsPanel({ sessionExpired }: { sessionExpired: () => void }) {
     <form className="invite-create group-create-form" onSubmit={addGroup}>
       <label className="field">Category <span className="field-hint">Default Team and Rec categories are ready to use.</span><select value={categoryId} onChange={event => setCategoryId(event.target.value)}>{roster?.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
       <label className="field">New group name <input value={groupName} maxLength={60} onChange={event => setGroupName(event.target.value)} placeholder="Tuesday squad"/></label>
+      <label className="field">Group type <span className="field-hint">A type describes the group; it does not change a gymnast’s program.</span><select aria-label="Group type" value={groupMode} onChange={event => setGroupMode(event.target.value as 'rec' | 'competitive')}><option value="rec">Rec</option><option value="competitive">Competitive</option></select></label>
       <button type="submit" className="button primary" disabled={!!busy || !categoryId || !groupName.trim()}>{busy === 'group' ? 'Adding…' : 'Add group'}</button>
     </form>
 
     {roster === null ? <p className="adult-panel-empty">Loading groups…</p> : groups.length
       ? <ul className="group-list">{groups.map(group => {
         const available = children.filter(child => !group.children.some(member => member.id === child.id))
+        if (editingGroup === group.id) {
+          return <li key={group.id}><form className="group-edit-form" onSubmit={saveGroup}>
+            <div className="group-identity"><strong>Edit group</strong><span>{group.categoryName}</span></div>
+            <label className="field">Name<input value={editName} maxLength={60} onChange={event => setEditName(event.target.value)} aria-label={`Group name for ${group.name}`} /></label>
+            <label className="field">Type<select aria-label={`Group type for ${group.name}`} value={editMode} onChange={event => setEditMode(event.target.value as 'rec' | 'competitive')}><option value="rec">Rec</option><option value="competitive">Competitive</option></select></label>
+            <div className="group-edit-actions">
+              <button type="submit" className="button primary" disabled={!!busy || !editName.trim()}>{busy === `group-${group.id}` ? 'Saving…' : 'Save'}</button>
+              <button type="button" className="button secondary" disabled={!!busy} onClick={() => { setEditingGroup(''); setConfirmDeleteGroup('') }}>Cancel</button>
+              {confirmDeleteGroup === group.id
+                ? <button type="button" className="remove-button" disabled={!!busy} onClick={() => void removeGroup(group.id)}>{busy === `group-${group.id}` ? 'Deleting…' : 'Confirm delete'}</button>
+                : <button type="button" className="remove-button" disabled={!!busy} onClick={() => setConfirmDeleteGroup(group.id)}>Delete</button>}
+            </div>
+          </form></li>
+        }
         return <li key={group.id}>
-          <div className="group-identity"><strong>{group.name}</strong><span>{group.categoryName} · {group.children.length} {group.children.length === 1 ? 'gymnast' : 'gymnasts'}</span></div>
+          <div className="group-identity"><strong>{group.name}</strong><span>{group.mode === 'competitive' ? 'Competitive' : 'Rec'} group · {group.categoryName} · {group.children.length} {group.children.length === 1 ? 'gymnast' : 'gymnasts'}</span></div>
           <div className="group-controls">
             {group.children.length > 0 && <ul className="group-members">{group.children.map(child => <li key={child.id}><span>{child.firstName} {child.lastInitial}</span><button type="button" className="text-button" disabled={!!busy} onClick={() => void removeMember(group.id, child.id)}>{busy === `member-${group.id}` ? 'Working…' : 'Remove'}</button></li>)}</ul>}
             {available.length > 0 && <div className="group-member-add"><select aria-label={`Add a linked gymnast to ${group.name}`} value={memberDrafts[group.id] ?? ''} onChange={event => setMemberDrafts(current => ({ ...current, [group.id]: event.target.value }))}><option value="">Choose a linked gymnast</option>{available.map(child => <option key={child.id} value={child.id}>{child.firstName} {child.lastInitial}</option>)}</select><button type="button" className="button secondary" disabled={!!busy || !memberDrafts[group.id]} onClick={() => void addMember(group.id)}>{busy === `member-${group.id}` ? 'Adding…' : 'Add'}</button></div>}
+            <button type="button" className="button secondary" disabled={!!busy} onClick={() => startEditGroup(group)}>Edit</button>
             <button type="button" className="button secondary" disabled={!!busy} onClick={() => void makeInvitation(group.id)}>{busy === group.id ? 'Creating…' : 'Invite'}</button>
           </div>
         </li>
@@ -1581,12 +1705,14 @@ function App() {
     void loadCloud()
   }
 
-  const handleGroupJoined = (childId: string, groupName: string) => {
+  const handleGroupJoined = (childId: string, groupName: string, modeActivated: boolean) => {
     setJoinToken('')
     forgetJoinToken()
     setSelectedChildId(childId)
     setTab('overview')
-    setToast(`Joined ${groupName}. The coach can now include this gymnast in the group.`)
+    setToast(modeActivated
+      ? `Joined ${groupName} and activated Competitive mode.`
+      : `Joined ${groupName}. The coach can now include this gymnast in the group.`)
     void loadCloud()
   }
 
@@ -1797,7 +1923,7 @@ function App() {
       <button aria-current={tab === 'overview' ? 'page' : undefined} className={tab === 'overview' ? 'selected' : ''} onClick={() => navigate('overview')}><Sparkles size={16}/> Overview</button>
       {events.map(event => <button key={event.id} aria-current={tab === event.id ? 'page' : undefined} className={tab === event.id ? 'selected' : ''} style={{ '--accent': event.color } as React.CSSProperties} onClick={() => navigate(event.id)}><span className="tab-dot"/> {event.title}</button>)}
     </div></nav>
-      {sessionEnded ? <SessionEndedState signIn={() => setAuthOpen(true)} continueGuest={() => { setSessionEnded(false); setToast('Continuing with local progress.') }}/> : joinToken && childSessionId ? <InviteChildGate onReturn={() => setAdultUnlockOpen(true)}/> : joinToken && !account ? <GroupInviteLanding onAuth={() => setAuthOpen(true)}/> : joinToken ? <GroupInvitePanel token={joinToken} children={cloudChildren} onJoined={handleGroupJoined} onDismiss={() => { setJoinToken(''); forgetJoinToken() }} sessionExpired={endAccountSession}/> : inviteToken && childSessionId ? <InviteChildGate onReturn={() => setAdultUnlockOpen(true)}/> : inviteToken && !account ? <InviteLanding onAuth={() => setAuthOpen(true)}/> : inviteToken ? <CoachInvitePanel initialToken={inviteToken} onLinked={handleInviteLinked} onDismiss={() => setInviteToken('')} sessionExpired={endAccountSession}/> : account && childSessionId ? active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : remoteChild ? <ChildHomeLoader child={remoteChild} state={displayState} select={navigate} sessionExpired={endAccountSession}/> : <main className="child-home child-home-state" id="main"><h2>Your child view is loading.</h2></main> : account && !remoteChild && !cloudChildren.length && canCreateChild ? <ChildSetup created={child => { setCloudChildren([child]); setToast('Gymnast profile created.') }}/> : account && !remoteChild && !cloudChildren.length ? <AccountEmptyState canCreate={canCreateChild} isCoach={isCoachAccount} inviteEntry={isCoachAccount ? <><CoachInvitePanel onLinked={handleInviteLinked} sessionExpired={endAccountSession}/><CoachGroupsPanel sessionExpired={endAccountSession}/></> : undefined}/> : account && !remoteChild ? <FamilyDashboard children={cloudChildren} select={childId => { setSelectedChildId(childId); setTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} addChild={canCreateChild ? () => setChildSetupOpen(true) : undefined} sessionExpired={endAccountSession} coachTools={isCoachAccount ? <CoachGroupsPanel sessionExpired={endAccountSession}/> : undefined}/> : active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText} notesChildId={adultSession && remoteChild?.mode === 'competitive' ? remoteChild.id : undefined}/> : <Overview state={displayState} mode={viewMode} select={navigate} adultTools={account && adultSession && remoteChild ? <><AdultFeedbackPanel child={remoteChild} sessionExpired={endAccountSession}/>{remoteChild.access === 'guardian' && <AdultCoachesPanel child={remoteChild} sessionExpired={endAccountSession}/>}{remoteChild.access === 'coach' && <CoachGroupsPanel sessionExpired={endAccountSession}/>}</> : undefined}/>}
+      {sessionEnded ? <SessionEndedState signIn={() => setAuthOpen(true)} continueGuest={() => { setSessionEnded(false); setToast('Continuing with local progress.') }}/> : joinToken && childSessionId ? <InviteChildGate onReturn={() => setAdultUnlockOpen(true)}/> : joinToken && !account ? <GroupInviteLanding onAuth={() => setAuthOpen(true)}/> : joinToken ? <GroupInvitePanel token={joinToken} children={cloudChildren} onJoined={handleGroupJoined} onDismiss={() => { setJoinToken(''); forgetJoinToken() }} sessionExpired={endAccountSession}/> : inviteToken && childSessionId ? <InviteChildGate onReturn={() => setAdultUnlockOpen(true)}/> : inviteToken && !account ? <InviteLanding onAuth={() => setAuthOpen(true)}/> : inviteToken ? <CoachInvitePanel initialToken={inviteToken} onLinked={handleInviteLinked} onDismiss={() => setInviteToken('')} sessionExpired={endAccountSession}/> : account && childSessionId ? active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : remoteChild ? <ChildHomeLoader child={remoteChild} state={displayState} select={navigate} sessionExpired={endAccountSession}/> : <main className="child-home child-home-state" id="main"><h2>Your child view is loading.</h2></main> : account && !remoteChild && !cloudChildren.length && canCreateChild ? <ChildSetup created={child => { setCloudChildren([child]); setToast('Gymnast profile created.') }}/> : account && !remoteChild && !cloudChildren.length ? <AccountEmptyState canCreate={canCreateChild} isCoach={isCoachAccount} inviteEntry={isCoachAccount ? <><CoachInvitePanel onLinked={handleInviteLinked} sessionExpired={endAccountSession}/><CoachGroupsPanel sessionExpired={endAccountSession}/></> : undefined}/> : account && !remoteChild ? <FamilyDashboard children={cloudChildren} select={childId => { setSelectedChildId(childId); setTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} addChild={canCreateChild ? () => setChildSetupOpen(true) : undefined} sessionExpired={endAccountSession} coachTools={isCoachAccount ? <CoachGroupsPanel sessionExpired={endAccountSession}/> : undefined}/> : active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText} notesChildId={adultSession && remoteChild?.mode === 'competitive' ? remoteChild.id : undefined}/> : <Overview state={displayState} mode={viewMode} select={navigate} adultTools={account && adultSession && remoteChild ? <><AdultFeedbackPanel child={remoteChild} sessionExpired={endAccountSession} onChanged={() => void loadCloud()}/>{remoteChild.access === 'guardian' && <AdultCoachesPanel child={remoteChild} sessionExpired={endAccountSession}/>}{remoteChild.access === 'coach' && <CoachGroupsPanel sessionExpired={endAccountSession}/>}</> : undefined}/>}
       <footer className="footer"><div className="footer-inner"><div><strong>Keep your progress close.</strong><p>{childSessionId ? 'This child view shows only this gymnast’s account-backed progress.' : account ? (isCoachAccount ? 'Your coach account shows only gymnasts whose guardians have linked you.' : 'Your signed-in profile is backed up to your family account. Export a local snapshot if needed.') : 'Saved on this device. Back up your skills if you change devices or clear your browser.'}</p></div>{!childSessionId && !isCoachAccount && <div className="footer-buttons"><button onClick={backup}><CloudDownload size={17}/> {account ? 'Export snapshot' : 'Back up'}</button>{!account && <><button ref={restoreButton} onClick={() => { previousFocus.current = restoreButton.current; fileInput.current?.click() }}><CloudUpload size={17}/> Restore</button><input type="file" accept=".json,application/json" ref={fileInput} hidden onChange={e => openRestore(e.target.files?.[0])}/></>}</div>}</div><p className="source-note">Based on the NGA Men’s Technical Handbook (Aug 2026) and draft judging worksheets built from it. This is not an official NGA form.</p></footer>
      {dialog && !pinOpen && <ApprovalModal key={`${dialog.skill.id}-${dialog.level}`} dialog={dialog} state={displayState} close={() => setDialog(null)} save={saveApproval} remove={removeApproval}/>}
      {pinOpen && <PinModal pinHash={remoteChild ? 'remote' : state.pin} remote={!!remoteChild} hasRemotePin={remoteHasPin} close={() => { setPinOpen(false); pendingCoachAction.current = null }} signedIn={(hash, pin) => {

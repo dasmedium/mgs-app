@@ -235,6 +235,18 @@ export const migrations: Migration[] = [
       `CREATE INDEX IF NOT EXISTS coach_group_invitations_coach_idx ON coach_group_invitations (coach_account_id, created_at)`,
     ],
   },
+  {
+    version: 5,
+    statements: [
+      `ALTER TABLE coach_groups ADD COLUMN mode text NOT NULL DEFAULT 'rec'`,
+    ],
+  },
+  {
+    version: 6,
+    statements: [
+      `ALTER TABLE coach_groups ADD CONSTRAINT coach_groups_mode_check CHECK (mode IN ('rec', 'competitive'))`,
+    ],
+  },
 ]
 
 export async function migrate(db: Db) {

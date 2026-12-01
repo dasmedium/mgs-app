@@ -1,12 +1,13 @@
 import type { FastifyInstance } from 'fastify'
 import QRCode from 'qrcode'
 import {
-  coachCategorySchema, coachDescriptionSchema, coachGroupSchema, confirmCoachSchema,
+  coachCategorySchema, coachDescriptionSchema, coachGroupSchema, coachGroupUpdateSchema, confirmCoachSchema,
   createInvitationSchema, groupInvitationCreateSchema, redeemGroupInvitationSchema, rosterMembershipSchema,
 } from '@mgs/contracts'
 import type { ChildRow } from '../authorization'
-import { addInbox, childAccess, childView, loadChild, requireGuardian } from '../authorization'
+import { addInbox, childAccess, childView, loadChild, requireGuardian, verifyPin } from '../authorization'
 import { requireRole, resolveSession } from '../auth'
+import { activateCompetitive, requestCompetitiveUpgrade } from '../competitive'
 import { AppError, conflict, isUniqueViolation, notFound } from '../errors'
 import { parse, stringParam } from '../http'
 import { newId, token as randomToken } from '../ids'
@@ -50,6 +51,7 @@ type GroupInvitationRow = {
   redeemed_by: string | null
   revoked_at: string | null
   group_name: string
+  group_mode: 'rec' | 'competitive'
   category_name: string
   coach_first_name: string
   coach_last_initial: string
@@ -58,7 +60,7 @@ type GroupInvitationRow = {
 
 async function findGroupInvitation(deps: Deps, rawToken: string) {
   const result = await deps.db.query<GroupInvitationRow>(
-    `SELECT gi.*, g.name AS group_name, c.name AS category_name,
+    `SELECT gi.*, g.name AS group_name, g.mode AS group_mode, c.name AS category_name,
             a.first_name AS coach_first_name, a.last_initial AS coach_last_initial, a.display_code AS coach_display_code
        FROM coach_group_invitations gi
        JOIN coach_groups g ON g.id = gi.group_id
@@ -78,6 +80,7 @@ const groupInviteView = (invitation: GroupInvitationRow) => ({
   group: {
     id: invitation.group_id,
     name: invitation.group_name,
+    mode: invitation.group_mode,
     categoryName: invitation.category_name,
   },
   coach: {
@@ -234,8 +237,8 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const groupId = parse(groupInvitationCreateSchema, {
       groupId: stringParam((req.params as { groupId: string }).groupId, 'group id'),
     }).groupId
-    const group = await deps.db.query<{ id: string; name: string; category_name: string }>(
-      `SELECT g.id, g.name, c.name AS category_name
+    const group = await deps.db.query<{ id: string; name: string; mode: 'rec' | 'competitive'; category_name: string }>(
+      `SELECT g.id, g.name, g.mode, c.name AS category_name
          FROM coach_groups g
          JOIN coach_categories c ON c.id = g.category_id
         WHERE g.id = $1 AND c.coach_account_id = $2`,
@@ -262,7 +265,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
         joinLink,
         qrSvg,
         expiresAt,
-        group: { id: groupId, name: group.rows[0].name, categoryName: group.rows[0].category_name },
+        group: { id: groupId, name: group.rows[0].name, mode: group.rows[0].mode, categoryName: group.rows[0].category_name },
         coach: {
           firstName: ctx.account.first_name,
           lastInitial: ctx.account.last_initial,
@@ -291,7 +294,16 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const invitation = await findGroupInvitation(deps, stringParam((req.params as { token: string }).token, 'group invitation token'))
     const access = await childAccess(deps.db, ctx, input.childId)
     requireGuardian(access)
+    const approveCompetitive = input.approveCompetitive === true
+    if (approveCompetitive && invitation.group_mode !== 'competitive') {
+      throw new AppError(422, 'not_competitive_group', 'Competitive mode can only be approved when joining a Competitive group.')
+    }
+    if (approveCompetitive && access.child.mode !== 'competitive') {
+      if (!input.pin) throw new AppError(403, 'pin_required', 'Enter your signing PIN to approve Competitive mode.')
+      await verifyPin(deps, ctx.account.id, input.pin)
+    }
     const now = deps.now().toISOString()
+    let activated = false
 
     await deps.db.transaction(async tx => {
       const claimed = await tx.query(
@@ -328,6 +340,12 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
          ON CONFLICT (group_id, child_id) DO NOTHING`,
         [invitation.group_id, access.child.id, now],
       )
+      if (approveCompetitive) {
+        if (access.child.mode !== 'competitive') {
+          await requestCompetitiveUpgrade(tx, deps, ctx, access.child, now)
+        }
+        activated = await activateCompetitive(tx, deps, ctx, access.child, now)
+      }
       await addInbox(tx, {
         adultRecipientId: invitation.coach_account_id,
         childId: access.child.id,
@@ -341,17 +359,24 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     reply.status(201)
     return {
       status: 'active',
-      group: { id: invitation.group_id, name: invitation.group_name, categoryName: invitation.category_name },
+      childMode: activated || access.child.mode === 'competitive' ? 'competitive' : 'rec',
+      modeActivated: activated,
+      group: {
+        id: invitation.group_id,
+        name: invitation.group_name,
+        mode: invitation.group_mode,
+        categoryName: invitation.category_name,
+      },
     }
   })
 
   app.get('/v1/coach/group-invitations', async req => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     const rows = await deps.db.query<{
-      id: string; group_id: string; group_name: string; category_name: string;
+      id: string; group_id: string; group_name: string; group_mode: 'rec' | 'competitive'; category_name: string;
       created_at: string; expires_at: string; redeemed_at: string | null; revoked_at: string | null
     }>(
-      `SELECT gi.id, gi.group_id, g.name AS group_name, c.name AS category_name,
+      `SELECT gi.id, gi.group_id, g.name AS group_name, g.mode AS group_mode, c.name AS category_name,
               gi.created_at, gi.expires_at, gi.redeemed_at, gi.revoked_at
          FROM coach_group_invitations gi
          JOIN coach_groups g ON g.id = gi.group_id
@@ -367,6 +392,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
         id: row.id,
         groupId: row.group_id,
         groupName: row.group_name,
+        groupMode: row.group_mode,
         categoryName: row.category_name,
         createdAt: row.created_at,
         expiresAt: row.expires_at,
@@ -509,8 +535,8 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
       `SELECT id, name, is_default FROM coach_categories WHERE coach_account_id = $1 ORDER BY is_default DESC, name`,
       [ctx.account.id],
     )
-    const groups = await deps.db.query<{ id: string; category_id: string; name: string }>(
-      `SELECT g.id, g.category_id, g.name FROM coach_groups g
+    const groups = await deps.db.query<{ id: string; category_id: string; name: string; mode: 'rec' | 'competitive' }>(
+      `SELECT g.id, g.category_id, g.name, g.mode FROM coach_groups g
          JOIN coach_categories c ON c.id = g.category_id
         WHERE c.coach_account_id = $1 ORDER BY g.name`,
       [ctx.account.id],
@@ -538,6 +564,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
         groups: groups.rows.filter(group => group.category_id === category.id).map(group => ({
           id: group.id,
           name: group.name,
+          mode: group.mode,
           children: members.rows.filter(member => member.group_id === group.id).map(member => ({
             id: member.child_id,
             firstName: member.first_name,
@@ -589,15 +616,33 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const id = newId()
     try {
       await deps.db.query(
-        `INSERT INTO coach_groups (id, category_id, name, created_at) VALUES ($1, $2, $3, $4)`,
-        [id, categoryId, input.name, deps.now().toISOString()],
+        `INSERT INTO coach_groups (id, category_id, name, mode, created_at) VALUES ($1, $2, $3, $4, $5)`,
+        [id, categoryId, input.name, input.mode, deps.now().toISOString()],
       )
     } catch (error) {
       if (isUniqueViolation(error)) throw conflict('group_exists', 'That group already exists in this category.')
       throw error
     }
     reply.status(201)
-    return { group: { id, name: input.name, children: [] } }
+    return { group: { id, name: input.name, mode: input.mode, children: [] } }
+  })
+
+  app.patch('/v1/coach/groups/:id', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const id = stringParam((req.params as { id: string }).id, 'group id')
+    const input = parse(coachGroupUpdateSchema, req.body)
+    const owned = await deps.db.query(
+      `SELECT 1 FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE g.id = $1 AND c.coach_account_id = $2`,
+      [id, ctx.account.id],
+    )
+    if (!owned.rows.length) throw notFound('That group was not found.')
+    try {
+      await deps.db.query(`UPDATE coach_groups SET name = $3, mode = $4 WHERE id = $1 AND category_id IN (SELECT id FROM coach_categories WHERE coach_account_id = $2)`, [id, ctx.account.id, input.name, input.mode])
+    } catch (error) {
+      if (isUniqueViolation(error)) throw conflict('group_exists', 'That group already exists in this category.')
+      throw error
+    }
+    return { group: { id, name: input.name, mode: input.mode } }
   })
 
   app.delete('/v1/coach/groups/:id', async req => {

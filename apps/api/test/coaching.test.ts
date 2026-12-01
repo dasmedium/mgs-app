@@ -5,7 +5,7 @@ import { createChild, harness, registerAdult } from './helpers'
 async function setupGroup() {
   const context = await harness()
   const coach = await registerAdult(context.call, { roles: ['coach'], username: 'coachgroup' })
-  const parent = await registerAdult(context.call, { roles: ['parent'], username: 'parentgroup' })
+  const parent = await registerAdult(context.call, { roles: ['parent'], pin: '1234', username: 'parentgroup' })
   const child = await createChild(context.call, parent.token!)
   const childId = child.body.child.id as string
   const roster = await context.call('GET', '/v1/coach/roster', { token: coach.token })
@@ -127,6 +127,144 @@ test('group invitations can be revoked or expire, and revoked links remove roste
   assert.equal(roster.status, 200)
   const members = roster.body.categories.flatMap((category: any) => category.groups.flatMap((group: any) => group.children))
   assert.equal(members.some((member: any) => member.id === childId), false)
+})
+
+test('competitive group join can activate Competitive mode atomically with the guardian PIN', async () => {
+  const context = await setupGroup()
+  const { call, db, coach, parent, childId } = context
+  const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const categoryId = roster.body.categories[0].id as string
+  const group = await call('POST', `/v1/coach/categories/${categoryId}/groups`, {
+    token: coach.token,
+    body: { name: 'Competitive Squad', mode: 'competitive' },
+  })
+  assert.equal(group.status, 201)
+  assert.equal(group.body.group.mode, 'competitive')
+  const groupId = group.body.group.id as string
+  const created = await call('POST', `/v1/coach/groups/${groupId}/invitations`, { token: coach.token })
+  assert.equal(created.status, 201)
+  assert.equal(created.body.invitation.group.mode, 'competitive')
+  const token = created.body.invitation.token as string
+
+  const preview = await call('GET', `/v1/group-invitations/${token}`, { token: parent.token })
+  assert.equal(preview.status, 200)
+  assert.equal(preview.body.invitation.group.mode, 'competitive')
+
+  const missingPin = await call('POST', `/v1/group-invitations/${token}/redeem`, {
+    token: parent.token,
+    body: { childId, approveCompetitive: true },
+  })
+  assert.equal(missingPin.status, 403)
+  assert.equal(missingPin.body.error.code, 'pin_required')
+
+  const wrongPin = await call('POST', `/v1/group-invitations/${token}/redeem`, {
+    token: parent.token,
+    body: { childId, approveCompetitive: true, pin: '9999' },
+  })
+  assert.equal(wrongPin.status, 403)
+
+  const redeemed = await call('POST', `/v1/group-invitations/${token}/redeem`, {
+    token: parent.token,
+    body: { childId, approveCompetitive: true, pin: '1234' },
+  })
+  assert.equal(redeemed.status, 201)
+  assert.equal(redeemed.body.modeActivated, true)
+  assert.equal(redeemed.body.childMode, 'competitive')
+
+  const children = await call('GET', '/v1/children', { token: parent.token })
+  assert.equal(children.body.children.find((child: { id: string }) => child.id === childId).mode, 'competitive')
+  const state = await db.query(`SELECT mode, pending_mode FROM child_profiles WHERE id = $1`, [childId])
+  assert.equal(state.rows[0].mode, 'competitive')
+  assert.equal(state.rows[0].pending_mode, null)
+  const events = await db.query<{ type: string }>(`SELECT type FROM profile_events WHERE child_id = $1`, [childId])
+  const eventTypes = events.rows.map(row => row.type)
+  assert.equal(eventTypes.includes('mode_upgrade_requested'), true)
+  assert.equal(eventTypes.includes('mode_activated'), true)
+  const after = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const competitive = after.body.categories
+    .flatMap((category: { groups: Array<{ id: string; mode: string; children: Array<{ id: string }> }> }) => category.groups)
+    .find((entry: { id: string }) => entry.id === groupId)
+  assert.equal(competitive.mode, 'competitive')
+  assert.equal(competitive.children.some((child: { id: string }) => child.id === childId), true)
+})
+
+test('only a guardian can approve Competitive mode for a linked gymnast', async () => {
+  const { call, coach, parent, childId } = await setupGroup()
+  const invitation = await call('POST', `/v1/children/${childId}/invitations`, {
+    token: parent.token,
+    body: { targetEmail: coach.email },
+  })
+  assert.equal(invitation.status, 201)
+  const redeemed = await call('POST', `/v1/invitations/${invitation.body.invitation.token}/redeem`, {
+    token: coach.token,
+  })
+  assert.equal(redeemed.status, 201)
+  assert.equal(redeemed.body.status, 'active')
+  const requested = await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+  assert.equal(requested.status, 200)
+  assert.equal(requested.body.child.pendingMode, 'competitive')
+
+  const denied = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+    token: coach.token,
+    body: { pin: '0123' },
+  })
+  assert.equal(denied.status, 403)
+
+  const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+    token: parent.token,
+    body: { pin: '1234' },
+  })
+  assert.equal(approved.status, 200)
+  assert.equal(approved.body.child.mode, 'competitive')
+})
+
+test('a Rec group rejects Competitive approval without consuming the invitation', async () => {
+  const context = await setupGroup()
+  const { call, coach, parent, childId, groupId } = context
+  const created = await call('POST', `/v1/coach/groups/${groupId}/invitations`, { token: coach.token })
+  assert.equal(created.status, 201)
+  const token = created.body.invitation.token as string
+  const rejected = await call('POST', `/v1/group-invitations/${token}/redeem`, {
+    token: parent.token,
+    body: { childId, approveCompetitive: true, pin: '1234' },
+  })
+  assert.equal(rejected.status, 422)
+  assert.equal(rejected.body.error.code, 'not_competitive_group')
+
+  const joined = await call('POST', `/v1/group-invitations/${token}/redeem`, {
+    token: parent.token,
+    body: { childId },
+  })
+  assert.equal(joined.status, 201)
+  assert.equal(joined.body.childMode, 'rec')
+  const children = await call('GET', '/v1/children', { token: parent.token })
+  assert.equal(children.body.children.find((child: { id: string }) => child.id === childId).mode, 'rec')
+})
+
+test('a coach can rename, retype, and delete a group', async () => {
+  const { call, db, coach, groupId } = await setupGroup()
+  const updated = await call('PATCH', `/v1/coach/groups/${groupId}`, {
+    token: coach.token,
+    body: { name: 'Renamed Squad', mode: 'competitive' },
+  })
+  assert.equal(updated.status, 200)
+  assert.equal(updated.body.group.name, 'Renamed Squad')
+  assert.equal(updated.body.group.mode, 'competitive')
+  const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const group = roster.body.categories
+    .flatMap((category: { groups: Array<{ id: string; name: string; mode: string }> }) => category.groups)
+    .find((entry: { id: string }) => entry.id === groupId)
+  assert.equal(group.name, 'Renamed Squad')
+  assert.equal(group.mode, 'competitive')
+
+  // The database constraint catches writes that bypass API validation.
+  await assert.rejects(() => db.query(`UPDATE coach_groups SET mode = 'invalid' WHERE id = $1`, [groupId]))
+
+  const deleted = await call('DELETE', `/v1/coach/groups/${groupId}`, { token: coach.token })
+  assert.equal(deleted.status, 200)
+  const after = await call('GET', '/v1/coach/roster', { token: coach.token })
+  assert.equal(after.body.categories.some((category: { groups: Array<{ id: string }> }) =>
+    category.groups.some((entry: { id: string }) => entry.id === groupId)), false)
 })
 
 test('inbox marks a coach request resolved after guardian confirmation', async () => {
