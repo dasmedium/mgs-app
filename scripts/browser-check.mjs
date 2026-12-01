@@ -293,6 +293,99 @@ try {
    await coachPage.close()
    await coachContext.close()
 
+   // Phase C: guardian invitation -> coach redemption -> confirmation -> roster.
+   const phaseTag = Date.now().toString(36)
+   const apiCall = async (method, path, body, token) => {
+     const response = await fetch(`${origin}${path}`, {
+       method,
+       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+       body: body === undefined ? undefined : JSON.stringify(body),
+     })
+     const text = await response.text()
+     return { status: response.status, body: text ? JSON.parse(text) : undefined }
+   }
+   const guardianRegistration = await apiCall('POST', '/v1/auth/register', {
+     email: `guardian${phaseTag}@example.com`, password: 'correct-horse-battery', username: `guardian${phaseTag}`,
+     firstName: 'Phase Guardian', lastInitial: 'G', dob: '1988-02-02', roles: ['parent'], pin: '1234',
+   })
+   assert.equal(guardianRegistration.status, 201)
+   const phaseChild = await apiCall('POST', '/v1/children', {
+     firstName: 'Phase Child', lastInitial: 'C', dob: '2016-05-05', division: 'boys', avatarKey: 'star',
+   }, guardianRegistration.body.token)
+   assert.equal(phaseChild.status, 201)
+
+   const guardianContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+   await guardianContext.addInitScript(token => sessionStorage.setItem('mgs-api-session-v1', token), guardianRegistration.body.token)
+   const guardianPage = await guardianContext.newPage()
+   const guardianErrors = []
+   guardianPage.on('pageerror', error => guardianErrors.push(error.message))
+   await guardianPage.goto(url, { waitUntil: 'networkidle' })
+   await guardianPage.getByRole('heading', { name: 'Everyone’s journey', exact: true }).waitFor()
+   await guardianPage.getByRole('button', { name: /Phase Child C/ }).click()
+   await guardianPage.getByRole('heading', { name: 'Coaches', exact: true }).waitFor()
+   await guardianPage.getByRole('button', { name: 'Create invitation', exact: true }).click()
+   await guardianPage.getByLabel('Invitation link', { exact: true }).waitFor()
+   const inviteLink = await guardianPage.getByLabel('Invitation link', { exact: true }).inputValue()
+   assert.equal(new URL(inviteLink).origin, origin)
+   const inviteToken = inviteLink.split('/invite/')[1]
+   assert.ok(inviteToken && inviteToken.length > 10)
+
+   // The coach opens the shared /invite link; the token is removed from the URL after load.
+   const inviteContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+   await inviteContext.addInitScript(token => sessionStorage.setItem('mgs-api-session-v1', token), coachToken)
+   const invitePage = await inviteContext.newPage()
+   const inviteErrors = []
+   invitePage.on('pageerror', error => inviteErrors.push(error.message))
+   await invitePage.goto(inviteLink, { waitUntil: 'networkidle' })
+   await invitePage.getByRole('heading', { name: 'Coach invitation', exact: true }).waitFor()
+   await invitePage.waitForFunction(() => location.pathname === '/')
+   await invitePage.getByRole('heading', { name: 'Phase Child C', exact: true }).waitFor()
+   await invitePage.getByRole('button', { name: 'Request access', exact: true }).click()
+   await invitePage.getByText('Access requested. The family must confirm before the gymnast appears.', { exact: true }).waitFor()
+   await invitePage.getByRole('heading', { name: 'No linked gymnasts yet', exact: true }).waitFor()
+
+   // The guardian confirms from the actionable inbox, then the coach roster fills.
+   await guardianPage.getByRole('combobox', { name: 'Gymnast profile', exact: true }).selectOption('')
+   await guardianPage.getByText('A coach requested access to Phase Child', { exact: true }).waitFor()
+   await guardianPage.getByRole('button', { name: 'Confirm coach', exact: true }).click()
+   await guardianPage.getByText('Confirmed', { exact: true }).waitFor()
+
+   await invitePage.reload({ waitUntil: 'networkidle' })
+   await invitePage.getByRole('combobox', { name: 'Gymnast profile', exact: true }).waitFor()
+   assert.match(await invitePage.locator('.account-controls').innerText(), /Coach home/)
+   await invitePage.getByRole('combobox', { name: 'Gymnast profile', exact: true }).selectOption({ label: 'Phase Child C' })
+   await invitePage.locator('.intro-row h2').filter({ hasText: 'Phase Child C' }).waitFor()
+   assert.equal(await invitePage.getByRole('heading', { name: 'Coaches', exact: true }).count(), 0)
+   assert.equal(await invitePage.getByRole('button', { name: 'Export snapshot', exact: true }).count(), 0)
+
+   // The guardian removes the coach; access disappears on the coach's next load.
+   await guardianPage.getByRole('button', { name: /Phase Child C/ }).click()
+   await guardianPage.getByRole('heading', { name: 'Coaches', exact: true }).waitFor()
+   await guardianPage.getByText('Linked', { exact: true }).waitFor()
+   await guardianPage.locator('.coach-actions').getByRole('button', { name: 'Remove', exact: true }).click()
+   await guardianPage.getByText('No coaches linked yet.', { exact: true }).waitFor()
+   await invitePage.reload({ waitUntil: 'networkidle' })
+   await invitePage.getByRole('heading', { name: 'No linked gymnasts yet', exact: true }).waitFor()
+
+   // A signed-in guardian who opens an invite link sees coach-only guidance and can leave.
+   await guardianPage.getByRole('button', { name: 'Create invitation', exact: true }).click()
+   await guardianPage.getByLabel('Invitation link', { exact: true }).waitFor()
+   const secondLink = await guardianPage.getByLabel('Invitation link', { exact: true }).inputValue()
+   const guardianProbe = await guardianContext.newPage()
+   guardianProbe.on('pageerror', error => guardianErrors.push(error.message))
+   await guardianProbe.goto(secondLink, { waitUntil: 'networkidle' })
+   await guardianProbe.getByRole('heading', { name: 'Coach invitation', exact: true }).waitFor()
+   await guardianProbe.getByText('This invitation is for a coach account. Sign in with the coach account the family invited.', { exact: true }).waitFor()
+   await guardianProbe.getByRole('button', { name: 'Back to my account', exact: true }).click()
+   await guardianProbe.getByRole('heading', { name: 'Everyone’s journey', exact: true }).waitFor()
+   await guardianProbe.close()
+   assert.deepEqual(guardianErrors, [])
+   assert.deepEqual(inviteErrors, [])
+   await invitePage.close()
+   await inviteContext.close()
+   await guardianPage.close()
+   await guardianContext.close()
+
    // Migration reads the actual previous key and writes back the new format once.
   await page.evaluate(({ key, oldKey }) => {
     localStorage.removeItem(key)
@@ -329,7 +422,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' })
   assert.equal(await page.title(), 'My Gymnastics Skills')
   assert.deepEqual(errors, [])
-  console.log('Browser checks passed: statuses, PIN, expiry, approval removal, computed levels, age, vaults, coach empty state, migration, backup/restore, responsive layout and offline.')
+  console.log('Browser checks passed: statuses, PIN, expiry, approval removal, computed levels, age, vaults, coach empty state, coach invitations and roster, migration, backup/restore, responsive layout and offline.')
 } finally {
   await browser.close()
 }

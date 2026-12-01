@@ -256,3 +256,44 @@ tr.age-ineligible.focus-row>th{box-shadow:inset 3px 0 var(--accent)}
 }
 @media(max-width:840px){.adult-feedback{grid-template-columns:1fr}.notes-layout{grid-template-columns:1fr}.note-editor{padding:14px 0 0;border-left:0;border-top:1px solid #edf0ef}}
 @media(max-width:560px){.adult-panel{padding:16px}.adult-panel-heading{flex-direction:column;gap:6px}.goal-row{grid-template-columns:24px 1fr;grid-template-rows:auto auto}.goal-row .button{grid-column:2;justify-self:start}.inbox-list li{align-items:flex-start}}
+
+/* Coaching invitations and linked-coach management reuse the adult panel language. */
+.inbox-actions{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.inbox-confirm{padding:7px 11px;font-size:10px}
+.inbox-confirmed{color:#168450;font-size:10px;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
+.invite-create{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
+.invite-create .field{display:grid;gap:5px;margin:0;color:#536477;font-size:11px;font-weight:900}
+.invite-create .button{min-height:39px;white-space:nowrap}
+.invite-result{margin-top:14px;padding:14px;border:1px solid #cfe6d9;border-radius:12px;background:#f0faf4}
+.invite-result>p{margin:0 0 10px;color:#3d6451;font-size:12px;line-height:1.5}
+.invite-share{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
+.invite-share .field{display:grid;gap:5px;margin:0;color:#536477;font-size:11px;font-weight:900}
+.invite-share input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}
+.invite-share .button{min-height:39px;white-space:nowrap}
+.coach-list{display:grid;gap:8px;padding:0;margin:14px 0 0;list-style:none}
+.coach-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px;border-radius:11px;background:#f7f8f5}
+.coach-identity{display:grid;gap:2px;min-width:0}
+.coach-identity strong{color:#192c46;font-size:13px;font-weight:900}
+.coach-identity span{color:#647684;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.coach-identity small{color:#9a7a2c;font-size:10px;font-weight:800}
+.coach-actions{display:flex;align-items:center;gap:4px;flex:none}
+.coach-confirm{padding:8px 12px;font-size:10px}
+.invite-preview{margin-top:16px;padding:16px;border:1px solid #e2e7e6;border-radius:12px;background:#f7f8f5}
+.invite-preview .section-kicker{margin:0}
+.invite-preview h4{margin:4px 0 2px;color:#192c46;font-size:19px;letter-spacing:-.02em}
+.invite-preview p:not(.section-kicker){margin:0 0 12px;color:#647684;font-size:12px}
+.invite-status{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#e8f4ec;color:#166b45;font-size:12px;font-weight:700;line-height:1.5}
+.coach-invite-panel .adult-panel-heading{margin-bottom:14px}
+.account-start-with-panel{max-width:680px;text-align:left}
+.account-start-with-panel .account-start-mark{margin-left:0}
+.account-start-with-panel .account-start-copy{margin-left:0;margin-right:0}
+.account-start-with-panel .adult-panel{margin-top:0;text-align:left}
+@media(max-width:840px){
+  .invite-create,.invite-share{grid-template-columns:1fr}
+  .invite-create .button,.invite-share .button{width:100%}
+}
+@media(max-width:560px){
+  .coach-list li{align-items:flex-start;flex-direction:column}
+  .coach-actions{width:100%;justify-content:flex-start}
+  .account-start-with-panel{padding:40px 18px 70px}
+}

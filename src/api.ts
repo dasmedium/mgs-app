@@ -66,6 +66,31 @@ export type InboxItem = {
   readAt: string | null
 }
 
+export type CoachLink = {
+  accountId: string
+  username: string
+  firstName: string
+  lastInitial: string
+  displayCode: string
+  status: 'pending' | 'active'
+  linkedAt: string
+}
+
+export type InvitationPreview = {
+  child: { firstName: string; lastInitial: string; mode: 'rec' | 'competitive'; division: 'boys' | 'girls' | 'all' }
+  expiresAt: string
+  targeted: boolean
+  canRedeem: boolean
+}
+
+export type CreatedInvitation = {
+  id: string
+  token: string
+  deepLink: string
+  expiresAt: string
+  targeted: boolean
+}
+
 type ErrorPayload = { error?: { code?: string; message?: string } }
 
 export class ApiError extends Error {
@@ -183,6 +208,10 @@ export async function children() {
   return request<{ children: ChildProfile[] }>('/v1/children')
 }
 
+export async function coachChildren() {
+  return request<{ children: ChildProfile[] }>('/v1/coach/children')
+}
+
 export async function createChild(input: {
   firstName: string
   lastInitial: string
@@ -298,5 +327,40 @@ export async function revokeSkill(childId: string, skillKey: string, pin: string
   return request<{ entry: ProgressEntry | null }>(
     `/v1/children/${encodeURIComponent(childId)}/skills/${encodeURIComponent(skillKey)}/revoke`,
     { method: 'POST', body: JSON.stringify({ pin, stage, ...(version === undefined ? {} : { version }) }) },
+  )
+}
+
+export async function createInvitation(childId: string, targetEmail?: string) {
+  return request<{ invitation: CreatedInvitation }>(`/v1/children/${encodeURIComponent(childId)}/invitations`, {
+    method: 'POST',
+    body: JSON.stringify(targetEmail ? { targetEmail } : {}),
+  })
+}
+
+export async function invitationPreview(token: string) {
+  return request<{ invitation: InvitationPreview }>(`/v1/invitations/${encodeURIComponent(token)}`)
+}
+
+export async function redeemInvitation(token: string) {
+  return request<{ status: 'pending' | 'active' }>(`/v1/invitations/${encodeURIComponent(token)}/redeem`, {
+    method: 'POST',
+  })
+}
+
+export async function coaches(childId: string) {
+  return request<{ coaches: CoachLink[] }>(`/v1/children/${encodeURIComponent(childId)}/coaches`)
+}
+
+export async function confirmCoach(childId: string, accountId: string) {
+  return request<{ status: 'active' }>(
+    `/v1/children/${encodeURIComponent(childId)}/coaches/${encodeURIComponent(accountId)}/confirm`,
+    { method: 'POST', body: JSON.stringify({ accountId }) },
+  )
+}
+
+export async function revokeCoach(childId: string, accountId: string) {
+  return request<{ status: 'revoked' }>(
+    `/v1/children/${encodeURIComponent(childId)}/coaches/${encodeURIComponent(accountId)}`,
+    { method: 'DELETE' },
   )
 }

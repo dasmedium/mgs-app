@@ -4,7 +4,7 @@ import Draw from './Draw'
 import { events, levelNames, recSkills, skillForProgressKey, validProgressKeys, vaultChart, ageEligibility, checklist, eligibilityDate, eventProgress, minAge, progressKey, type EventData, type Skill } from '@mgs/gymnastics'
 import { formatDate, highestStatus, isPrescribedVault, loadState, recentMarks, status, statusKey, statusLevels, storageKey, today, validateState, type Stage, type State } from './state'
 import { checkPin, coachActive, coachSessionMs, hashPin, validPin } from './coach'
-import { ApiError, adultUnlock, apiToken, childDashboard as fetchChildDashboard, children as fetchChildren, clearApiToken, createChild, deleteGoal, deleteNote, goals as fetchGoals, inbox as fetchInbox, markAllInboxRead, markInboxRead, me, notes as fetchNotes, progress as fetchProgress, register as registerAccount, revokeSkill, saveGoal, saveNote, setAccountPin, setProgress, signIn, signOut, signSkill, startChildSession, type Account, type ChildProfile, type GoalEntry, type InboxItem, type NoteEntry, type ProgressEntry } from './api'
+import { ApiError, adultUnlock, apiToken, childDashboard as fetchChildDashboard, children as fetchChildren, clearApiToken, coachChildren as fetchCoachChildren, coaches as fetchCoaches, confirmCoach, createChild, createInvitation, deleteGoal, deleteNote, goals as fetchGoals, inbox as fetchInbox, invitationPreview, markAllInboxRead, markInboxRead, me, notes as fetchNotes, progress as fetchProgress, redeemInvitation, register as registerAccount, revokeCoach, revokeSkill, saveGoal, saveNote, setAccountPin, setProgress, signIn, signOut, signSkill, startChildSession, type Account, type ChildProfile, type CoachLink, type CreatedInvitation, type GoalEntry, type InboxItem, type InvitationPreview, type NoteEntry, type ProgressEntry } from './api'
 
 type SignDialog = { skill: Skill; event: EventData; level: number }
 type EditStatus = (skill: Skill, level: number, next: Stage | null) => void
@@ -91,6 +91,8 @@ function AdultInboxPanel({ sessionExpired }: { sessionExpired: () => void }) {
   const [unread, setUnread] = useState(0)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
+  const [confirmed, setConfirmed] = useState<Set<string>>(() => new Set())
+  const [actionBusy, setActionBusy] = useState('')
 
   const load = async () => {
     setBusy(true)
@@ -130,10 +132,37 @@ function AdultInboxPanel({ sessionExpired }: { sessionExpired: () => void }) {
     }
   }
 
+  const confirm = async (item: InboxItem) => {
+    if (actionBusy) return
+    setActionBusy(item.id)
+    setError('')
+    try {
+      await confirmCoach(item.childId, item.refId)
+      setConfirmed(current => new Set(current).add(item.id))
+      if (!item.readAt) await read(item.id)
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not confirm that coach.')
+    } finally {
+      setActionBusy('')
+    }
+  }
+
   return <section className="adult-panel family-inbox" aria-labelledby="family-inbox-title">
     <div className="adult-panel-heading"><div><p className="section-kicker">KEEP IN STEP</p><h3 id="family-inbox-title">Inbox</h3><p>Updates from your family’s profiles and coaching connections.</p></div>{unread > 0 && <button type="button" className="text-button" onClick={() => void readAll()}>Mark all read</button>}</div>
     {error && <p className="inline-error" role="alert">{error}</p>}
-    {busy ? <p className="adult-panel-empty">Loading updates…</p> : items.length ? <ul className="inbox-list">{items.map(item => <li key={item.id} className={item.readAt ? '' : 'unread'}><div><strong>{inboxLabel(item)}</strong><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></div>{!item.readAt && <button type="button" className="text-button" onClick={() => void read(item.id)}>Mark read</button>}</li>)}</ul> : <p className="adult-panel-empty">No updates yet. Changes to goals, notes, and coaching links will appear here.</p>}
+    {busy ? <p className="adult-panel-empty">Loading updates…</p> : items.length ? <ul className="inbox-list">{items.map(item => {
+      const isRequest = item.type === 'coach_link_requested'
+      const handled = isRequest && confirmed.has(item.id)
+      return <li key={item.id} className={item.readAt ? '' : 'unread'}>
+        <div><strong>{inboxLabel(item)}</strong><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time></div>
+        <div className="inbox-actions">
+          {isRequest && !handled && <button type="button" className="button primary inbox-confirm" disabled={!!actionBusy} onClick={() => void confirm(item)}>{actionBusy === item.id ? 'Confirming…' : 'Confirm coach'}</button>}
+          {handled && <span className="inbox-confirmed">Confirmed</span>}
+          {!item.readAt && <button type="button" className="text-button" onClick={() => void read(item.id)}>Mark read</button>}
+        </div>
+      </li>
+    })}</ul> : <p className="adult-panel-empty">No updates yet. Changes to goals, notes, and coaching links will appear here.</p>}
   </section>
 }
 
@@ -299,6 +328,197 @@ function AdultNotesPanel({ child, sessionExpired }: { child: ChildProfile; sessi
 function AdultFeedbackPanel({ child, sessionExpired }: { child: ChildProfile; sessionExpired: () => void }) {
   const who = child.access === 'coach' ? 'Coaching tools' : 'Adult tools'
   return <section className="adult-feedback" aria-label={`${who} for ${child.firstName}`}><AdultGoalsPanel child={child} sessionExpired={sessionExpired}/><AdultNotesPanel child={child} sessionExpired={sessionExpired}/></section>
+}
+
+const invitePathToken = () => {
+  try {
+    const match = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/)
+    if (match) return decodeURIComponent(match[1])
+    return new URLSearchParams(window.location.search).get('invite') ?? ''
+  } catch { return '' }
+}
+
+const extractInviteToken = (value: string) => {
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  try {
+    const url = new URL(trimmed, window.location.origin)
+    const match = url.pathname.match(/\/invite\/([^/]+)/)
+    if (match) return decodeURIComponent(match[1])
+    const query = url.searchParams.get('invite')
+    if (query) return query
+  } catch { /* a bare code is not a URL */ }
+  return trimmed.replace(/^mgs:\/\/invite\//, '')
+}
+
+const formatDateTime = (value: string) => new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+// The API also returns a native deep link (mgs://invite). The web app shares a
+// normal /invite/<token> URL so it opens in a browser and can be pasted in-app.
+const inviteShareLink = (invitation: CreatedInvitation) => `${window.location.origin}/invite/${encodeURIComponent(invitation.token)}`
+
+function AdultCoachesPanel({ child, sessionExpired }: { child: ChildProfile; sessionExpired: () => void }) {
+  const [items, setItems] = useState<CoachLink[] | null>(null)
+  const [email, setEmail] = useState('')
+  const [created, setCreated] = useState<CreatedInvitation | null>(null)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  const load = async () => {
+    try {
+      const result = await fetchCoaches(child.id)
+      setItems(result.coaches)
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not load coaching connections.')
+      setItems([])
+    }
+  }
+  useEffect(() => { setItems(null); setError(''); void load() }, [child.id])
+
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    setBusy('create')
+    setError('')
+    setCopied(false)
+    try {
+      const result = await createInvitation(child.id, email.trim() || undefined)
+      setCreated(result.invitation)
+      setEmail('')
+      await load()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not create an invitation.')
+    } finally { setBusy('') }
+  }
+
+  const confirm = async (coach: CoachLink) => {
+    if (busy) return
+    setBusy(coach.accountId)
+    setError('')
+    try {
+      await confirmCoach(child.id, coach.accountId)
+      await load()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not confirm that coach.')
+    } finally { setBusy('') }
+  }
+
+  const remove = async (coach: CoachLink) => {
+    if (busy) return
+    setBusy(coach.accountId)
+    setError('')
+    try {
+      await revokeCoach(child.id, coach.accountId)
+      await load()
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not remove that coach.')
+    } finally { setBusy('') }
+  }
+
+  const copy = async () => {
+    if (!created) return
+    try {
+      await navigator.clipboard.writeText(inviteShareLink(created))
+      setCopied(true)
+    } catch {
+      setError('Could not copy the link. Select it and copy manually.')
+    }
+  }
+
+  return <section className="adult-panel coaches-panel" aria-labelledby="coaches-title">
+    <div className="adult-panel-heading"><div><p className="section-kicker">SHARE WITH CARE</p><h3 id="coaches-title">Coaches</h3><p>Invite a coach you trust. A linked coach sees this gymnast’s skills, focus, and notes — never the family dashboard or other children.</p></div></div>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    <form className="invite-create" onSubmit={create}>
+      <label className="field">Coach email <span className="field-hint">Optional. A targeted invitation activates as soon as that coach accepts it.</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="coach@example.com" /></label>
+      <button type="submit" className="button primary" disabled={!!busy}>{busy === 'create' ? 'Creating…' : 'Create invitation'}</button>
+    </form>
+    {created && <div className="invite-result" role="status">
+      <p><strong>Invitation ready</strong> · expires {formatDateTime(created.expiresAt)}{created.targeted ? ' · targeted' : ' · the coach’s request needs your confirmation'}</p>
+      <div className="invite-share"><label className="field">Invitation link <input readOnly value={inviteShareLink(created)} onFocus={event => event.currentTarget.select()}/></label><button type="button" className="button secondary" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</button></div>
+      <p className="field-hint">Share this privately. The link works once{created.targeted ? ' for the invited email.' : ' and expires after use.'}</p>
+    </div>}
+    {items === null ? <p className="adult-panel-empty">Loading coaching connections…</p> : items.length ? <ul className="coach-list">{items.map(coach => <li key={coach.accountId}>
+      <div className="coach-identity"><strong>{coach.firstName} {coach.lastInitial}</strong><span>{coach.displayCode} · @{coach.username}</span><small>{coach.status === 'pending' ? 'Waiting for your confirmation' : 'Linked'}</small></div>
+      <div className="coach-actions">{coach.status === 'pending' && <button type="button" className="button primary coach-confirm" disabled={!!busy} onClick={() => void confirm(coach)}>{busy === coach.accountId ? 'Working…' : 'Confirm'}</button>}<button type="button" className="remove-button" disabled={!!busy} onClick={() => void remove(coach)}>{busy === coach.accountId ? 'Working…' : 'Remove'}</button></div>
+    </li>)}</ul> : <p className="adult-panel-empty">No coaches linked yet.</p>}
+  </section>
+}
+
+function CoachInvitePanel({ initialToken = '', onLinked, onDismiss, sessionExpired }: { initialToken?: string; onLinked: (status: 'active' | 'pending') => void; onDismiss?: () => void; sessionExpired: () => void }) {
+  const [input, setInput] = useState(initialToken)
+  const [token, setToken] = useState(initialToken ? extractInviteToken(initialToken) : '')
+  const [preview, setPreview] = useState<InvitationPreview | null>(null)
+  const [status, setStatus] = useState<'active' | 'pending' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!token) { setPreview(null); return }
+    let cancelled = false
+    setBusy(true)
+    setError('')
+    invitationPreview(token).then(result => { if (!cancelled) setPreview(result.invitation) })
+      .catch(reason => {
+        if (cancelled) return
+        if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+        else if (reason instanceof ApiError && (reason.status === 404 || reason.status === 410)) setError('That invitation was not found or has expired.')
+        else setError(reason instanceof Error ? reason.message : 'Could not check that invitation.')
+      })
+      .finally(() => { if (!cancelled) setBusy(false) })
+    return () => { cancelled = true }
+  }, [token])
+
+  const check = (event: React.FormEvent) => {
+    event.preventDefault()
+    setToken(extractInviteToken(input))
+  }
+
+  const accept = async () => {
+    if (!preview || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await redeemInvitation(token)
+      setStatus(result.status)
+      onLinked(result.status)
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 401) sessionExpired()
+      else setError(reason instanceof Error ? reason.message : 'Could not accept that invitation.')
+    } finally { setBusy(false) }
+  }
+
+  return <section className="adult-panel coach-invite-panel" aria-labelledby="coach-invite-title">
+    <div className="adult-panel-heading"><div><p className="section-kicker">COACH ACCESS</p><h3 id="coach-invite-title">{initialToken ? 'Coach invitation' : 'Have an invitation?'}</h3><p>Paste the code or link a family shared. Nothing is visible until you accept and the family confirms.</p></div>{onDismiss && <button type="button" className="text-button" onClick={onDismiss}>Back to my account</button>}</div>
+    <form className="invite-create" onSubmit={check}>
+      <label className="field">Invitation code or link <input value={input} onChange={event => setInput(event.target.value)} placeholder="Paste a code or /invite/… link" /></label>
+      <button type="submit" className="button primary" disabled={busy || !input.trim()}>{busy ? 'Checking…' : 'Check invitation'}</button>
+    </form>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    {status && <p className="invite-status" role="status">{status === 'active' ? 'You are linked. The gymnast will appear in your roster.' : 'Request sent. The family must confirm before the gymnast appears.'}</p>}
+    {preview && <div className="invite-preview">
+      <p className="section-kicker">INVITATION</p>
+      <h4>{preview.child.firstName} {preview.child.lastInitial}</h4>
+      <p>{preview.child.mode === 'rec' ? 'Rec' : 'Competitive'} profile · expires {formatDateTime(preview.expiresAt)}</p>
+      {preview.canRedeem
+        ? <button type="button" className="button primary" disabled={busy} onClick={() => void accept()}>{busy ? 'Accepting…' : preview.targeted ? 'Accept invitation' : 'Request access'}</button>
+        : <p className="inline-error">This invitation is for a coach account. Sign in with the coach account the family invited.</p>}
+    </div>}
+  </section>
+}
+
+function InviteLanding({ onAuth }: { onAuth: () => void }) {
+  return <main className="account-start" id="main">
+    <div className="account-start-mark">✦</div>
+    <p className="section-kicker">COACH INVITATION</p>
+    <h2>Sign in to continue</h2>
+    <p className="account-start-copy">Use the coach account the family invited, or create one now. The invitation is kept until you accept it.</p>
+    <button type="button" className="button primary" onClick={onAuth}>Sign in or create a coach account</button>
+  </main>
 }
 
 function Overview({ state, select, mode, adultTools }: { state: State; select: (id: string) => void; mode?: 'rec' | 'competitive'; adultTools?: React.ReactNode }) {
@@ -724,14 +944,15 @@ function FamilyDashboard({ children, select, addChild, sessionExpired }: { child
   </main>
 }
 
-function AccountEmptyState({ canCreate, isCoach = false }: { canCreate: boolean; isCoach?: boolean }) {
-  return <main className="account-start" id="main">
+function AccountEmptyState({ canCreate, isCoach = false, inviteEntry }: { canCreate: boolean; isCoach?: boolean; inviteEntry?: React.ReactNode }) {
+  return <main className={`account-start ${isCoach && inviteEntry ? 'account-start-with-panel' : ''}`} id="main">
     <div className="account-start-mark">✳</div>
     <p className="section-kicker">{isCoach ? 'COACH ACCOUNT' : 'FAMILY ACCOUNT'}</p>
     <h2>{isCoach ? 'No linked gymnasts yet' : 'No gymnast profiles yet'}</h2>
     <p className="account-start-copy">{isCoach
       ? 'Ask a family to share a coach invitation. A gymnast appears here after their guardian confirms the link.'
       : canCreate ? 'Add a gymnast profile to begin tracking Rec skills and family progress.' : 'This account does not have permission to create gymnast profiles. Ask the parent account owner to add one.'}</p>
+    {inviteEntry}
   </main>
 }
 
@@ -880,6 +1101,7 @@ function App() {
   const [remoteHasPin, setRemoteHasPin] = useState(false)
   const [remotePin, setRemotePin] = useState('')
   const [authOpen, setAuthOpen] = useState(false)
+  const [inviteToken, setInviteToken] = useState(() => invitePathToken())
   const [adultUnlockOpen, setAdultUnlockOpen] = useState(false)
   const [pinSetupOpen, setPinSetupOpen] = useState(false)
   const [childSetupOpen, setChildSetupOpen] = useState(false)
@@ -922,7 +1144,7 @@ function App() {
     return {
       ...state,
       name: `${remoteChild.firstName} ${remoteChild.lastInitial}`,
-      dob: remoteChild.dob ?? state.dob,
+      dob: remoteChild.dob ?? (remoteChild.access === 'coach' ? '' : state.dob),
       meet: '',
       level: 0,
       initials: '',
@@ -1003,7 +1225,7 @@ function App() {
       const identity = await me()
       const result = identity.session.childProfileId && identity.child
         ? { children: [identity.child] }
-        : await fetchChildren()
+        : identity.account.roles.includes('coach') ? await fetchCoachChildren() : await fetchChildren()
       if (generation !== sessionGeneration.current) return
       setAccount(identity.account)
       setSessionEnded(false)
@@ -1026,6 +1248,19 @@ function App() {
       if (generation === sessionGeneration.current) setAccountBusy(false)
     }
   }
+
+  const handleInviteLinked = (status: 'active' | 'pending') => {
+    setInviteToken('')
+    setToast(status === 'active'
+      ? 'Invitation accepted. Loading the linked gymnast…'
+      : 'Access requested. The family must confirm before the gymnast appears.')
+    void loadCloud()
+  }
+
+  useEffect(() => {
+    if (!invitePathToken()) return
+    try { window.history.replaceState(null, '', '/') } catch { /* the code stays in React state */ }
+  }, [])
 
   useEffect(() => {
     if (apiToken()) void loadCloud()
@@ -1229,7 +1464,7 @@ function App() {
       <button aria-current={tab === 'overview' ? 'page' : undefined} className={tab === 'overview' ? 'selected' : ''} onClick={() => navigate('overview')}><Sparkles size={16}/> Overview</button>
       {events.map(event => <button key={event.id} aria-current={tab === event.id ? 'page' : undefined} className={tab === event.id ? 'selected' : ''} style={{ '--accent': event.color } as React.CSSProperties} onClick={() => navigate(event.id)}><span className="tab-dot"/> {event.title}</button>)}
     </div></nav>
-      {sessionEnded ? <SessionEndedState signIn={() => setAuthOpen(true)} continueGuest={() => { setSessionEnded(false); setToast('Continuing with local progress.') }}/> : account && childSessionId ? active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : remoteChild ? <ChildHomeLoader child={remoteChild} state={displayState} select={navigate} sessionExpired={endAccountSession}/> : <main className="child-home child-home-state" id="main"><h2>Your child view is loading.</h2></main> : account && !remoteChild && !cloudChildren.length && canCreateChild ? <ChildSetup created={child => { setCloudChildren([child]); setToast('Gymnast profile created.') }}/> : account && !remoteChild && !cloudChildren.length ? <AccountEmptyState canCreate={canCreateChild} isCoach={isCoachAccount}/> : account && !remoteChild ? <FamilyDashboard children={cloudChildren} select={childId => { setSelectedChildId(childId); setTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} addChild={canCreateChild ? () => setChildSetupOpen(true) : undefined} sessionExpired={endAccountSession}/> : active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : <Overview state={displayState} mode={viewMode} select={navigate} adultTools={account && adultSession && remoteChild ? <AdultFeedbackPanel child={remoteChild} sessionExpired={endAccountSession}/> : undefined}/>}
+      {sessionEnded ? <SessionEndedState signIn={() => setAuthOpen(true)} continueGuest={() => { setSessionEnded(false); setToast('Continuing with local progress.') }}/> : inviteToken && !account ? <InviteLanding onAuth={() => setAuthOpen(true)}/> : inviteToken && !childSessionId ? <CoachInvitePanel initialToken={inviteToken} onLinked={handleInviteLinked} onDismiss={() => setInviteToken('')} sessionExpired={endAccountSession}/> : account && childSessionId ? active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : remoteChild ? <ChildHomeLoader child={remoteChild} state={displayState} select={navigate} sessionExpired={endAccountSession}/> : <main className="child-home child-home-state" id="main"><h2>Your child view is loading.</h2></main> : account && !remoteChild && !cloudChildren.length && canCreateChild ? <ChildSetup created={child => { setCloudChildren([child]); setToast('Gymnast profile created.') }}/> : account && !remoteChild && !cloudChildren.length ? <AccountEmptyState canCreate={canCreateChild} isCoach={isCoachAccount} inviteEntry={isCoachAccount ? <CoachInvitePanel onLinked={handleInviteLinked} sessionExpired={endAccountSession}/> : undefined}/> : account && !remoteChild ? <FamilyDashboard children={cloudChildren} select={childId => { setSelectedChildId(childId); setTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} addChild={canCreateChild ? () => setChildSetupOpen(true) : undefined} sessionExpired={endAccountSession}/> : active ? <EventView key={active.id} event={active} state={displayState} mode={viewMode} coach={coach} edit={edit} setText={setText}/> : <Overview state={displayState} mode={viewMode} select={navigate} adultTools={account && adultSession && remoteChild ? <><AdultFeedbackPanel child={remoteChild} sessionExpired={endAccountSession}/>{remoteChild.access === 'guardian' && <AdultCoachesPanel child={remoteChild} sessionExpired={endAccountSession}/>}</> : undefined}/>}
       <footer className="footer"><div className="footer-inner"><div><strong>Keep your progress close.</strong><p>{childSessionId ? 'This child view shows only this gymnast’s account-backed progress.' : account ? (isCoachAccount ? 'Your coach account shows only gymnasts whose guardians have linked you.' : 'Your signed-in profile is backed up to your family account. Export a local snapshot if needed.') : 'Saved on this device. Back up your skills if you change devices or clear your browser.'}</p></div>{!childSessionId && !isCoachAccount && <div className="footer-buttons"><button onClick={backup}><CloudDownload size={17}/> {account ? 'Export snapshot' : 'Back up'}</button>{!account && <><button ref={restoreButton} onClick={() => { previousFocus.current = restoreButton.current; fileInput.current?.click() }}><CloudUpload size={17}/> Restore</button><input type="file" accept=".json,application/json" ref={fileInput} hidden onChange={e => openRestore(e.target.files?.[0])}/></>}</div>}</div><p className="source-note">Based on the NGA Men’s Technical Handbook (Aug 2026) and draft judging worksheets built from it. This is not an official NGA form.</p></footer>
      {dialog && !pinOpen && <ApprovalModal key={`${dialog.skill.id}-${dialog.level}`} dialog={dialog} state={displayState} close={() => setDialog(null)} save={saveApproval} remove={removeApproval}/>}
      {pinOpen && <PinModal pinHash={remoteChild ? 'remote' : state.pin} remote={!!remoteChild} hasRemotePin={remoteHasPin} close={() => { setPinOpen(false); pendingCoachAction.current = null }} signedIn={(hash, pin) => {
