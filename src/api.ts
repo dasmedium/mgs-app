@@ -91,6 +91,59 @@ export type CreatedInvitation = {
   targeted: boolean
 }
 
+export type CoachRosterChild = {
+  id: string
+  firstName: string
+  lastInitial: string
+  displayCode: string
+  avatarKey: string
+}
+
+export type CoachRosterGroup = {
+  id: string
+  name: string
+  children: CoachRosterChild[]
+}
+
+export type CoachRosterCategory = {
+  id: string
+  name: string
+  isDefault: boolean
+  groups: CoachRosterGroup[]
+}
+
+export type CoachRoster = {
+  categories: CoachRosterCategory[]
+}
+
+export type CoachGroupInvitation = {
+  id: string
+  groupId: string
+  groupName: string
+  categoryName: string
+  createdAt: string
+  expiresAt: string
+  redeemedAt: string | null
+  status: 'active' | 'redeemed' | 'revoked' | 'expired'
+}
+
+export type CreatedGroupInvitation = {
+  id: string
+  token: string
+  joinLink: string
+  qrSvg: string
+  expiresAt: string
+  group: { id: string; name: string; categoryName: string }
+  coach: { firstName: string; lastInitial: string; displayCode: string }
+}
+
+export type GroupInvitationPreview = {
+  group: { id: string; name: string; categoryName: string }
+  coach: { firstName: string; lastInitial: string; displayCode: string }
+  expiresAt: string
+  canRedeem: boolean
+}
+
 type ErrorPayload = { error?: { code?: string; message?: string } }
 
 export class ApiError extends Error {
@@ -362,5 +415,45 @@ export async function revokeCoach(childId: string, accountId: string) {
   return request<{ status: 'revoked' }>(
     `/v1/children/${encodeURIComponent(childId)}/coaches/${encodeURIComponent(accountId)}`,
     { method: 'DELETE' },
+  )
+}
+
+export async function coachRoster() {
+  return request<CoachRoster>('/v1/coach/roster')
+}
+
+export async function createCoachGroup(categoryId: string, name: string) {
+  return request<{ group: { id: string; name: string; children: CoachRosterChild[] } }>(
+    `/v1/coach/categories/${encodeURIComponent(categoryId)}/groups`,
+    { method: 'POST', body: JSON.stringify({ name }) },
+  )
+}
+
+export async function groupInvitations() {
+  return request<{ invitations: CoachGroupInvitation[] }>('/v1/coach/group-invitations')
+}
+
+export async function createGroupInvitation(groupId: string) {
+  return request<{ invitation: CreatedGroupInvitation }>(
+    `/v1/coach/groups/${encodeURIComponent(groupId)}/invitations`,
+    { method: 'POST', body: JSON.stringify({ groupId }) },
+  )
+}
+
+export async function revokeGroupInvitation(id: string) {
+  return request<{ status: 'revoked' }>(
+    `/v1/coach/group-invitations/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function groupInvitationPreview(token: string) {
+  return request<{ invitation: GroupInvitationPreview }>(`/v1/group-invitations/${encodeURIComponent(token)}`)
+}
+
+export async function redeemGroupInvitation(token: string, childId: string) {
+  return request<{ status: 'active'; group: { id: string; name: string; categoryName: string } }>(
+    `/v1/group-invitations/${encodeURIComponent(token)}/redeem`,
+    { method: 'POST', body: JSON.stringify({ childId }) },
   )
 }

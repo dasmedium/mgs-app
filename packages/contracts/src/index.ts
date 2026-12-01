@@ -137,6 +137,14 @@ export const rosterMembershipSchema = z.object({
   childId: uuidSchema,
 })
 
+export const groupInvitationCreateSchema = z.object({
+  groupId: uuidSchema,
+})
+
+export const redeemGroupInvitationSchema = z.object({
+  childId: uuidSchema,
+})
+
 export const upgradeModeSchema = z.object({})
 
 export const approveModeSchema = z.object({

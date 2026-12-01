@@ -218,6 +218,23 @@ export const migrations: Migration[] = [
       `ALTER TABLE skill_notes ADD COLUMN source_mode text`,
     ],
   },
+  {
+    version: 4,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS coach_group_invitations (
+        id text PRIMARY KEY,
+        group_id text NOT NULL REFERENCES coach_groups(id) ON DELETE CASCADE,
+        coach_account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        created_at text NOT NULL,
+        expires_at text NOT NULL,
+        redeemed_at text,
+        redeemed_by text REFERENCES accounts(id),
+        revoked_at text
+      )`,
+      `CREATE INDEX IF NOT EXISTS coach_group_invitations_coach_idx ON coach_group_invitations (coach_account_id, created_at)`,
+    ],
+  },
 ]
 
 export async function migrate(db: Db) {

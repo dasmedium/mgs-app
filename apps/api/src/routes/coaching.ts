@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify'
+import QRCode from 'qrcode'
 import {
   coachCategorySchema, coachDescriptionSchema, coachGroupSchema, confirmCoachSchema,
-  createInvitationSchema, rosterMembershipSchema,
+  createInvitationSchema, groupInvitationCreateSchema, redeemGroupInvitationSchema, rosterMembershipSchema,
 } from '@mgs/contracts'
 import type { ChildRow } from '../authorization'
 import { addInbox, childAccess, childView, loadChild, requireGuardian } from '../authorization'
@@ -9,6 +10,7 @@ import { requireRole, resolveSession } from '../auth'
 import { AppError, conflict, isUniqueViolation, notFound } from '../errors'
 import { parse, stringParam } from '../http'
 import { newId, token as randomToken } from '../ids'
+import { createRateLimiter } from '../rate-limit'
 import { sha256 } from '../security'
 import type { Deps } from '../auth'
 
@@ -37,6 +39,55 @@ async function findInvitation(deps: Deps, rawToken: string) {
   return invitation
 }
 
+type GroupInvitationRow = {
+  id: string
+  group_id: string
+  coach_account_id: string
+  token_hash: string
+  created_at: string
+  expires_at: string
+  redeemed_at: string | null
+  redeemed_by: string | null
+  revoked_at: string | null
+  group_name: string
+  category_name: string
+  coach_first_name: string
+  coach_last_initial: string
+  coach_display_code: string
+}
+
+async function findGroupInvitation(deps: Deps, rawToken: string) {
+  const result = await deps.db.query<GroupInvitationRow>(
+    `SELECT gi.*, g.name AS group_name, c.name AS category_name,
+            a.first_name AS coach_first_name, a.last_initial AS coach_last_initial, a.display_code AS coach_display_code
+       FROM coach_group_invitations gi
+       JOIN coach_groups g ON g.id = gi.group_id
+       JOIN coach_categories c ON c.id = g.category_id
+       JOIN accounts a ON a.id = gi.coach_account_id
+      WHERE gi.token_hash = $1 AND gi.revoked_at IS NULL`,
+    [sha256(rawToken)],
+  )
+  const invitation = result.rows[0]
+  if (!invitation) throw notFound('That group invitation is not valid.')
+  if (invitation.expires_at <= deps.now().toISOString()) throw new AppError(410, 'invitation_expired', 'That invitation has expired.')
+  if (invitation.redeemed_at) throw conflict('invitation_used', 'That invitation has already been used.')
+  return invitation
+}
+
+const groupInviteView = (invitation: GroupInvitationRow) => ({
+  group: {
+    id: invitation.group_id,
+    name: invitation.group_name,
+    categoryName: invitation.category_name,
+  },
+  coach: {
+    firstName: invitation.coach_first_name,
+    lastInitial: invitation.coach_last_initial,
+    displayCode: invitation.coach_display_code,
+  },
+  expiresAt: invitation.expires_at,
+})
+
 async function activeLink(db: import('../db').Db, childId: string, coachId: string) {
   const result = await db.query(
     `SELECT 1 FROM coach_links WHERE child_id = $1 AND coach_account_id = $2 AND status = 'active' AND revoked_at IS NULL`,
@@ -62,10 +113,18 @@ async function ensureRoster(deps: Deps, coachId: string) {
 }
 
 export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
+  const limiter = createRateLimiter({ windowMs: deps.config.rateLimitWindowMs, max: deps.config.rateLimitMax })
+  const limit = (ip: string, accountId: string, action: string) => {
+    if (!limiter.hit(`${action}:${ip}:${accountId}`, deps.now().getTime())) {
+      throw new AppError(429, 'rate_limited', 'Too many invitation requests. Try again shortly.')
+    }
+  }
+
   app.post('/v1/children/:id/invitations', async (req, reply) => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'parent')
     const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
     requireGuardian(access)
+    limit(req.ip, ctx.account.id, 'invite-create')
     const input = parse(createInvitationSchema, req.body)
     const raw = randomToken()
     const now = deps.now()
@@ -90,6 +149,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/v1/invitations/:token', async req => {
     const ctx = await resolveSession(deps.db, req, deps.now())
+    limit(req.ip, ctx.account.id, 'invite-preview')
     const invitation = await findInvitation(deps, stringParam((req.params as { token: string }).token, 'invitation token'))
     const child = await loadChild(deps.db, invitation.child_id)
     const canRedeem = ctx.roles.includes('coach') && (!invitation.target_email || invitation.target_email === ctx.account.email)
@@ -110,6 +170,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
 
   app.post('/v1/invitations/:token/redeem', async (req, reply) => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    limit(req.ip, ctx.account.id, 'invite-redeem')
     const invitation = await findInvitation(deps, stringParam((req.params as { token: string }).token, 'invitation token'))
     if (invitation.target_email && invitation.target_email !== ctx.account.email) {
       throw new AppError(403, 'invitation_not_for_you', 'This invitation was sent to another coach.')
@@ -165,6 +226,166 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     })
     reply.status(201)
     return { status }
+  })
+
+  app.post('/v1/coach/groups/:groupId/invitations', async (req, reply) => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    limit(req.ip, ctx.account.id, 'group-invite-create')
+    const groupId = parse(groupInvitationCreateSchema, {
+      groupId: stringParam((req.params as { groupId: string }).groupId, 'group id'),
+    }).groupId
+    const group = await deps.db.query<{ id: string; name: string; category_name: string }>(
+      `SELECT g.id, g.name, c.name AS category_name
+         FROM coach_groups g
+         JOIN coach_categories c ON c.id = g.category_id
+        WHERE g.id = $1 AND c.coach_account_id = $2`,
+      [groupId, ctx.account.id],
+    )
+    if (!group.rows[0]) throw notFound('That group was not found.')
+
+    const raw = randomToken()
+    const now = deps.now()
+    const expiresAt = new Date(now.getTime() + deps.config.groupInviteTtlMs).toISOString()
+    const id = newId()
+    await deps.db.query(
+      `INSERT INTO coach_group_invitations (id, group_id, coach_account_id, token_hash, created_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, groupId, ctx.account.id, sha256(raw), now.toISOString(), expiresAt],
+    )
+    const joinLink = `${deps.config.publicAppUrl}/join/${raw}`
+    const qrSvg = await QRCode.toString(joinLink, { type: 'svg', errorCorrectionLevel: 'M', margin: 1, width: 240 })
+    reply.status(201)
+    return {
+      invitation: {
+        id,
+        token: raw,
+        joinLink,
+        qrSvg,
+        expiresAt,
+        group: { id: groupId, name: group.rows[0].name, categoryName: group.rows[0].category_name },
+        coach: {
+          firstName: ctx.account.first_name,
+          lastInitial: ctx.account.last_initial,
+          displayCode: ctx.account.display_code,
+        },
+      },
+    }
+  })
+
+  app.get('/v1/group-invitations/:token', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    limit(req.ip, ctx.account.id, 'group-invite-preview')
+    const invitation = await findGroupInvitation(deps, stringParam((req.params as { token: string }).token, 'group invitation token'))
+    return {
+      invitation: {
+        ...groupInviteView(invitation),
+        canRedeem: ctx.childProfileId === null && ctx.roles.includes('parent'),
+      },
+    }
+  })
+
+  app.post('/v1/group-invitations/:token/redeem', async (req, reply) => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'parent')
+    limit(req.ip, ctx.account.id, 'group-invite-redeem')
+    const input = parse(redeemGroupInvitationSchema, req.body)
+    const invitation = await findGroupInvitation(deps, stringParam((req.params as { token: string }).token, 'group invitation token'))
+    const access = await childAccess(deps.db, ctx, input.childId)
+    requireGuardian(access)
+    const now = deps.now().toISOString()
+
+    await deps.db.transaction(async tx => {
+      const claimed = await tx.query(
+        `UPDATE coach_group_invitations
+            SET redeemed_at = $2, redeemed_by = $3
+          WHERE id = $1
+            AND redeemed_at IS NULL
+            AND revoked_at IS NULL
+            AND expires_at > $2`,
+        [invitation.id, now, ctx.account.id],
+      )
+      if (!claimed.rowCount) throw conflict('invitation_used', 'That invitation has already been used.')
+
+      const existing = await tx.query<{ status: string }>(
+        `SELECT status FROM coach_links WHERE child_id = $1 AND coach_account_id = $2`,
+        [access.child.id, invitation.coach_account_id],
+      )
+      if (existing.rows[0]) {
+        await tx.query(
+          `UPDATE coach_links
+              SET status = 'active', confirmed_at = $3, revoked_at = NULL, invited_by = COALESCE(invited_by, $4)
+            WHERE child_id = $1 AND coach_account_id = $2`,
+          [access.child.id, invitation.coach_account_id, now, invitation.coach_account_id],
+        )
+      } else {
+        await tx.query(
+          `INSERT INTO coach_links (child_id, coach_account_id, status, private_description, invited_by, created_at, confirmed_at)
+           VALUES ($1, $2, 'active', '', $3, $4, $4)`,
+          [access.child.id, invitation.coach_account_id, invitation.coach_account_id, now],
+        )
+      }
+      await tx.query(
+        `INSERT INTO coach_group_members (group_id, child_id, created_at) VALUES ($1, $2, $3)
+         ON CONFLICT (group_id, child_id) DO NOTHING`,
+        [invitation.group_id, access.child.id, now],
+      )
+      await addInbox(tx, {
+        adultRecipientId: invitation.coach_account_id,
+        childId: access.child.id,
+        type: 'group_invite_redeemed',
+        refType: 'coach_group',
+        refId: invitation.group_id,
+        now,
+      })
+    })
+
+    reply.status(201)
+    return {
+      status: 'active',
+      group: { id: invitation.group_id, name: invitation.group_name, categoryName: invitation.category_name },
+    }
+  })
+
+  app.get('/v1/coach/group-invitations', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const rows = await deps.db.query<{
+      id: string; group_id: string; group_name: string; category_name: string;
+      created_at: string; expires_at: string; redeemed_at: string | null; revoked_at: string | null
+    }>(
+      `SELECT gi.id, gi.group_id, g.name AS group_name, c.name AS category_name,
+              gi.created_at, gi.expires_at, gi.redeemed_at, gi.revoked_at
+         FROM coach_group_invitations gi
+         JOIN coach_groups g ON g.id = gi.group_id
+         JOIN coach_categories c ON c.id = g.category_id
+        WHERE gi.coach_account_id = $1
+        ORDER BY gi.created_at DESC
+        LIMIT 50`,
+      [ctx.account.id],
+    )
+    const now = deps.now().toISOString()
+    return {
+      invitations: rows.rows.map(row => ({
+        id: row.id,
+        groupId: row.group_id,
+        groupName: row.group_name,
+        categoryName: row.category_name,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        redeemedAt: row.redeemed_at,
+        status: row.revoked_at ? 'revoked' : row.redeemed_at ? 'redeemed' : row.expires_at <= now ? 'expired' : 'active',
+      })),
+    }
+  })
+
+  app.delete('/v1/coach/group-invitations/:id', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const id = stringParam((req.params as { id: string }).id, 'group invitation id')
+    const updated = await deps.db.query(
+      `UPDATE coach_group_invitations SET revoked_at = $3
+        WHERE id = $1 AND coach_account_id = $2 AND revoked_at IS NULL`,
+      [id, ctx.account.id, deps.now().toISOString()],
+    )
+    if (!updated.rowCount) throw notFound('That group invitation was not found.')
+    return { status: 'revoked' }
   })
 
   app.post('/v1/children/:id/coaches/:accountId/confirm', async req => {

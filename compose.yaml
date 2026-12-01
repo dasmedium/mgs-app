@@ -20,6 +20,7 @@ services:
       AUTO_MIGRATE: "true"
       WEB_ORIGIN: ""
       APP_LINK_BASE: mgs://invite
+      PUBLIC_APP_URL: http://localhost:8080
     expose:
       - "3001"
     depends_on:

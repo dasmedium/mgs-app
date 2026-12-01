@@ -297,3 +297,52 @@ tr.age-ineligible.focus-row>th{box-shadow:inset 3px 0 var(--accent)}
   .coach-actions{width:100%;justify-content:flex-start}
   .account-start-with-panel{padding:40px 18px 70px}
 }
+
+/* Group invitations: server-rendered QR, guardian consent, and coach group management. */
+.group-invite-panel,.coach-groups-panel{margin-top:22px}
+.group-invite-panel .adult-panel-heading,.coach-groups-panel .adult-panel-heading{margin-bottom:14px}
+.group-join-form{display:grid;gap:4px;margin-top:14px}
+.group-join-form .field select{display:block;width:100%;height:41px;margin-top:5px;border:1px solid #d7e0e2;background:#fff;border-radius:9px;padding:8px 10px;color:#192c46}
+.group-join-form .button{justify-self:start;margin-top:8px}
+.consent-row{display:flex;align-items:flex-start;gap:10px;margin:10px 0 4px;padding:12px;border:1px solid #e2e7e6;border-radius:10px;background:#f7f8f5;color:#536477;font-size:12px;line-height:1.5;font-weight:700}
+.consent-row input{flex:none;width:17px;height:17px;margin-top:1px;accent-color:#192c46}
+.qr-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:start;margin:14px 0 20px;padding:16px;border:1px solid #cfe6d9;border-radius:14px;background:#f0faf4}
+.qr-code{width:180px;height:180px;padding:10px;border-radius:12px;background:#fff;border:1px solid #dbe7df}
+.qr-code svg{display:block;width:100%;height:100%}
+.qr-details{display:grid;gap:6px;min-width:0}
+.qr-details .section-kicker{margin:0}
+.qr-details h4{margin:0;color:#192c46;font-size:18px;letter-spacing:-.02em}
+.qr-details .field-hint{color:#5d7666;font-size:11px;line-height:1.5;margin:0}
+.qr-details .text-button{justify-self:start;margin-top:4px}
+.group-create-form{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr) auto}
+.group-create-form .field select{display:block;width:100%;height:41px;margin-top:5px;border:1px solid #d7e0e2;background:#fff;border-radius:9px;padding:8px 10px;color:#192c46}
+.group-list{display:grid;gap:8px;padding:0;margin:16px 0 0;list-style:none}
+.group-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px;border-radius:11px;background:#f7f8f5}
+.group-identity{display:grid;gap:2px;min-width:0}
+.group-identity strong{color:#192c46;font-size:13px;font-weight:900}
+.group-identity span{color:#647684;font-size:11px;font-weight:700}
+.group-identity small{color:#82909c;font-size:10px;font-weight:700;overflow-wrap:anywhere}
+.invite-history{margin-top:22px;border-top:1px solid #edf0ef;padding-top:16px}
+.invite-history h4{margin:0 0 10px;color:#192c46;font-size:13px;font-weight:900}
+.invite-list{display:grid;gap:6px;padding:0;margin:0;list-style:none}
+.invite-list li{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;background:#f7f8f5}
+.invite-list-main{display:grid;gap:1px;min-width:0;flex:1}
+.invite-list-main strong{color:#192c46;font-size:12px;font-weight:900}
+.invite-list-main small{color:#82909c;font-size:10px;font-weight:700}
+.invite-list .remove-button{margin:0;padding:6px 2px}
+.invite-badge{flex:none;border-radius:999px;padding:3px 8px;font-size:9px;font-weight:900;letter-spacing:.05em;text-transform:uppercase}
+.invite-badge.active{background:#dff4e8;color:#167448}
+.invite-badge.redeemed{background:#e4ecf7;color:#28568e}
+.invite-badge.revoked{background:#f7e6e2;color:#a03c27}
+.invite-badge.expired{background:#f0f1ee;color:#77858f}
+@media(max-width:840px){
+  .group-create-form{grid-template-columns:1fr}
+  .group-create-form .button{width:100%}
+  .qr-card{grid-template-columns:1fr}
+  .qr-code{width:160px;height:160px}
+}
+@media(max-width:560px){
+  .group-list li{align-items:flex-start;flex-direction:column}
+  .group-list .button{width:100%}
+  .invite-list li{flex-wrap:wrap}
+}
