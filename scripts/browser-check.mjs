@@ -256,6 +256,36 @@ try {
    await authPage.close()
    assert.deepEqual(authErrors, [])
 
+   // Coach accounts land on a coach-specific empty state, with no family-only controls.
+   const coachTag = `coach${Date.now().toString(36)}`
+   const coachRegistration = await fetch(`${origin}/v1/auth/register`, {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({
+       email: `${coachTag}@example.com`, password: 'correct-horse-battery', username: coachTag,
+       firstName: 'Coach', lastInitial: 'C', dob: '1990-01-01', roles: ['coach'], pin: '4321',
+     }),
+   })
+   assert.equal(coachRegistration.status, 201)
+   const coachToken = (await coachRegistration.json()).token
+   const coachContext = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+   await coachContext.addInitScript(token => sessionStorage.setItem('mgs-api-session-v1', token), coachToken)
+   const coachPage = await coachContext.newPage()
+   const coachErrors = []
+   coachPage.on('pageerror', error => coachErrors.push(error.message))
+   await coachPage.goto(url, { waitUntil: 'networkidle' })
+   await coachPage.getByText('COACH ACCOUNT', { exact: true }).waitFor()
+   await coachPage.getByRole('heading', { name: 'No linked gymnasts yet', exact: true }).waitFor()
+   assert.match(await coachPage.locator('.account-start').innerText(), /Ask a family to share a coach invitation/)
+   assert.equal(await coachPage.getByText('FAMILY ACCOUNT', { exact: true }).count(), 0)
+   assert.equal(await coachPage.getByRole('button', { name: '＋ Add child', exact: true }).count(), 0)
+   assert.equal(await coachPage.getByRole('button', { name: 'Export snapshot', exact: true }).count(), 0)
+   assert.equal(await coachPage.getByRole('combobox', { name: 'Gymnast profile', exact: true }).count(), 0)
+   assert.match(await coachPage.locator('.account-controls').innerText(), /Coach home/)
+   assert.deepEqual(coachErrors, [])
+   await coachPage.close()
+   await coachContext.close()
+
    // Migration reads the actual previous key and writes back the new format once.
   await page.evaluate(({ key, oldKey }) => {
     localStorage.removeItem(key)
@@ -292,7 +322,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' })
   assert.equal(await page.title(), 'My Gymnastics Skills')
   assert.deepEqual(errors, [])
-  console.log('Browser checks passed: statuses, PIN, expiry, approval removal, computed levels, age, vaults, migration, backup/restore, responsive layout and offline.')
+  console.log('Browser checks passed: statuses, PIN, expiry, approval removal, computed levels, age, vaults, coach empty state, migration, backup/restore, responsive layout and offline.')
 } finally {
   await browser.close()
 }
