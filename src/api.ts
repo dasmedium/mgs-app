@@ -102,6 +102,7 @@ export type CoachRosterChild = {
 
 export type CoachRosterGroup = {
   id: string
+  categoryId?: string
   name: string
   mode: 'rec' | 'competitive'
   children: CoachRosterChild[]
@@ -446,11 +447,29 @@ export async function removeGroupMember(groupId: string, childId: string) {
   )
 }
 
-export async function updateCoachGroup(groupId: string, name: string, mode: 'rec' | 'competitive') {
-  return request<{ group: { id: string; name: string; mode: 'rec' | 'competitive' } }>(
+export async function updateCoachGroupDetails(groupId: string, name: string, mode: 'rec' | 'competitive', categoryId: string) {
+  return request<{ group: { id: string; name: string; mode: 'rec' | 'competitive'; categoryId: string } }>(
     `/v1/coach/groups/${encodeURIComponent(groupId)}`,
-    { method: 'PATCH', body: JSON.stringify({ name, mode }) },
+    { method: 'PATCH', body: JSON.stringify({ name, mode, categoryId }) },
   )
+}
+
+export async function createCoachCategory(name: string) {
+  return request<{ category: CoachRosterCategory }>('/v1/coach/categories', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function updateCoachCategory(categoryId: string, name: string) {
+  return request<{ category: CoachRosterCategory }>(`/v1/coach/categories/${encodeURIComponent(categoryId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function deleteCoachCategory(categoryId: string) {
+  return request<{ deleted: boolean }>(`/v1/coach/categories/${encodeURIComponent(categoryId)}`, { method: 'DELETE' })
 }
 
 export async function deleteCoachGroup(groupId: string) {
@@ -502,5 +521,12 @@ export async function approveModeUpgrade(childId: string, pin: string) {
   return request<{ child: ChildProfile }>(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade/approve`, {
     method: 'POST',
     body: JSON.stringify({ pin }),
+  })
+}
+
+export async function downgradeMode(childId: string, pin: string) {
+  return request<{ child: ChildProfile }>(`/v1/children/${encodeURIComponent(childId)}/mode-downgrade`, {
+    method: 'POST',
+    body: JSON.stringify({ pin, confirm: true }),
   })
 }

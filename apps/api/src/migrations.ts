@@ -1,4 +1,6 @@
 import type { Db } from './db'
+import { curriculumFor, skillForProgressKey, progressKey, validProgressKeys } from '@mgs/gymnastics'
+import { newId } from './ids'
 
 export type Migration = { version: number; statements: string[] }
 
@@ -247,6 +249,24 @@ export const migrations: Migration[] = [
       `ALTER TABLE coach_groups ADD CONSTRAINT coach_groups_mode_check CHECK (mode IN ('rec', 'competitive'))`,
     ],
   },
+  {
+    version: 7,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS mode_transition_snapshots (
+        id text PRIMARY KEY,
+        child_id text NOT NULL REFERENCES child_profiles(id) ON DELETE CASCADE,
+        from_mode text NOT NULL CHECK (from_mode IN ('rec', 'competitive')),
+        to_mode text NOT NULL CHECK (to_mode IN ('rec', 'competitive')),
+        from_curriculum_key text NOT NULL,
+        progress_json text NOT NULL,
+        notes_json text NOT NULL,
+        created_at text NOT NULL,
+        restored_at text
+      )`,
+      `CREATE INDEX IF NOT EXISTS mode_transition_snapshots_child_idx
+        ON mode_transition_snapshots (child_id, created_at)`,
+    ],
+  },
 ]
 
 export async function migrate(db: Db) {
@@ -275,6 +295,79 @@ export async function migrate(db: Db) {
         )
         for (const row of notes.rows) {
           await tx.query(`UPDATE skill_notes SET source_mode = $2 WHERE id = $1`, [row.id, row.mode])
+        }
+      }
+      if (migration.version === 7) {
+        const children = await tx.query<{ id: string; division: 'boys' | 'girls' | 'all'; created_at: string }>(
+          `SELECT id, division, created_at
+             FROM child_profiles
+            WHERE mode = 'competitive' AND archived_at IS NULL`,
+        )
+        const recKeys = validProgressKeys('rec')
+        for (const child of children.rows) {
+          const existing = await tx.query(`SELECT 1 FROM mode_transition_snapshots WHERE child_id = $1`, [child.id])
+          if (existing.rows.length) continue
+          const progress = await tx.query<{
+            skill_key: string; stage: 'learn' | 'prac' | 'comp'; signed_by: string | null;
+            signed_at: string | null; legacy: number; source_mode: 'rec' | 'competitive' | null;
+            version: number; updated_at: string;
+          }>(
+            `SELECT skill_key, stage, signed_by, signed_at, legacy, source_mode, version, updated_at
+               FROM skill_progress
+              WHERE child_id = $1 AND (legacy = 1 OR source_mode = 'rec')`,
+            [child.id],
+          )
+          const seenProgress = new Set<string>()
+          const restoredProgress = progress.rows.flatMap(row => {
+            const skill = skillForProgressKey(row.skill_key)
+            const skillKey = recKeys.has(row.skill_key)
+              ? row.skill_key
+              : skill ? progressKey('rec', skill) : row.skill_key
+            if (seenProgress.has(skillKey)) return []
+            seenProgress.add(skillKey)
+            return [{
+              skillKey,
+              stage: row.stage,
+              signedBy: row.signed_by,
+              signedAt: row.signed_at,
+              legacy: 0,
+              sourceMode: 'rec' as const,
+              version: Number(row.version),
+              updatedAt: row.updated_at,
+            }]
+          })
+          const notes = await tx.query<{
+            skill_key: string; body: string; author_account_id: string; last_edited_by: string | null;
+            created_at: string; updated_at: string; version: number; source_mode: 'rec' | 'competitive' | null;
+          }>(
+            `SELECT skill_key, body, author_account_id, last_edited_by, created_at, updated_at, version, source_mode
+               FROM skill_notes
+              WHERE child_id = $1 AND source_mode = 'rec'`,
+            [child.id],
+          )
+          const restoredNotes = notes.rows.map(row => ({
+            skillKey: row.skill_key,
+            body: row.body,
+            authorAccountId: row.author_account_id,
+            lastEditedBy: row.last_edited_by,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+            version: Number(row.version),
+            sourceMode: 'rec' as const,
+          }))
+          await tx.query(
+            `INSERT INTO mode_transition_snapshots
+              (id, child_id, from_mode, to_mode, from_curriculum_key, progress_json, notes_json, created_at)
+             VALUES ($1, $2, 'rec', 'competitive', $3, $4, $5, $6)`,
+            [
+              newId(),
+              child.id,
+              curriculumFor('rec', child.division)?.key ?? 'rec',
+              JSON.stringify(restoredProgress),
+              JSON.stringify(restoredNotes),
+              child.created_at,
+            ],
+          )
         }
       }
       await tx.query(`INSERT INTO schema_migrations (version, applied_at) VALUES ($1, $2)`, [migration.version, new Date().toISOString()])

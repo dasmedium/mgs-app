@@ -218,6 +218,29 @@ test('only a guardian can approve Competitive mode for a linked gymnast', async 
   assert.equal(approved.body.child.mode, 'competitive')
 })
 
+test('a coach Competitive request appears in the guardian inbox', async () => {
+  const { call, coach, parent, childId } = await setupGroup()
+  const invitation = await call('POST', `/v1/children/${childId}/invitations`, {
+    token: parent.token,
+    body: { targetEmail: coach.email },
+  })
+  assert.equal(invitation.status, 201)
+  const redeemed = await call('POST', `/v1/invitations/${invitation.body.invitation.token}/redeem`, {
+    token: coach.token,
+  })
+  assert.equal(redeemed.status, 201)
+  assert.equal(redeemed.body.status, 'active')
+
+  const requested = await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: coach.token })
+  assert.equal(requested.status, 200)
+  assert.equal(requested.body.child.pendingMode, 'competitive')
+
+  const inbox = await call('GET', '/v1/inbox', { token: parent.token })
+  assert.equal(inbox.status, 200)
+  assert.equal(inbox.body.items.some((item: { type: string; childId: string }) =>
+    item.type === 'mode_upgrade_requested' && item.childId === childId), true)
+})
+
 test('a Rec group rejects Competitive approval without consuming the invitation', async () => {
   const context = await setupGroup()
   const { call, coach, parent, childId, groupId } = context
@@ -265,6 +288,45 @@ test('a coach can rename, retype, and delete a group', async () => {
   const after = await call('GET', '/v1/coach/roster', { token: coach.token })
   assert.equal(after.body.categories.some((category: { groups: Array<{ id: string }> }) =>
     category.groups.some((entry: { id: string }) => entry.id === groupId)), false)
+})
+
+test('a coach can manage categories and move groups safely', async () => {
+  const { call, coach, groupId } = await setupGroup()
+  const created = await call('POST', '/v1/coach/categories', {
+    token: coach.token,
+    body: { name: 'Summer Groups' },
+  })
+  assert.equal(created.status, 201)
+  const categoryId = created.body.category.id as string
+
+  const moved = await call('PATCH', `/v1/coach/groups/${groupId}`, {
+    token: coach.token,
+    body: { name: 'Tuesday Squad', mode: 'rec', categoryId },
+  })
+  assert.equal(moved.status, 200)
+  assert.equal(moved.body.group.categoryId, categoryId)
+
+  const renamed = await call('PATCH', `/v1/coach/categories/${categoryId}`, {
+    token: coach.token,
+    body: { name: 'Summer Teams' },
+  })
+  assert.equal(renamed.status, 200)
+  assert.equal(renamed.body.category.name, 'Summer Teams')
+
+  const notEmpty = await call('DELETE', `/v1/coach/categories/${categoryId}`, { token: coach.token })
+  assert.equal(notEmpty.status, 409)
+  assert.equal(notEmpty.body.error.code, 'category_not_empty')
+
+  const deletedGroup = await call('DELETE', `/v1/coach/groups/${groupId}`, { token: coach.token })
+  assert.equal(deletedGroup.status, 200)
+  const deletedCategory = await call('DELETE', `/v1/coach/categories/${categoryId}`, { token: coach.token })
+  assert.equal(deletedCategory.status, 200)
+
+  const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const defaultCategoryId = roster.body.categories.find((category: { isDefault: boolean }) => category.isDefault).id
+  const defaultDelete = await call('DELETE', `/v1/coach/categories/${defaultCategoryId}`, { token: coach.token })
+  assert.equal(defaultDelete.status, 409)
+  assert.equal(defaultDelete.body.error.code, 'default_category')
 })
 
 test('inbox marks a coach request resolved after guardian confirmation', async () => {

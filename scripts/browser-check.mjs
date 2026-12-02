@@ -235,11 +235,11 @@ try {
    await authPage.getByRole('button', { name: 'Change signing PIN', exact: true }).waitFor()
    assert.equal(await authPage.getByRole('button', { name: 'Return to Adult view', exact: true }).count(), 0)
 
-   // Adult goals write through the account-backed endpoints and survive reload.
-   // Notes are intentionally unavailable while the profile is Rec-only.
-   await authPage.getByLabel('Focus 1', { exact: true }).fill('Steady cartwheel')
-   await authPage.locator('.goal-row').filter({ has: authPage.getByLabel('Focus 1', { exact: true }) }).getByRole('button', { name: 'Save', exact: true }).click()
-   assert.equal(await authPage.getByRole('heading', { name: 'Notes', exact: true }).count(), 0)
+    // Adult goals write through the account-backed endpoints and survive reload.
+    // Notes are edited from the skill card while the profile is Rec-only.
+    await authPage.getByLabel('Focus 1', { exact: true }).fill('Steady cartwheel')
+    await authPage.locator('.goal-row').filter({ has: authPage.getByLabel('Focus 1', { exact: true }) }).getByRole('button', { name: 'Save', exact: true }).click()
+    assert.equal(await authPage.getByRole('heading', { name: 'Notes', exact: true }).count(), 0)
 
    // Move the synthetic profile to Competitive through the manual adult flow.
    await authPage.getByRole('button', { name: 'Enable Competitive mode', exact: true }).click()
@@ -248,16 +248,28 @@ try {
    await authPage.getByRole('heading', { name: 'Notes', exact: true }).waitFor()
    await authPage.getByLabel('Skill', { exact: true }).selectOption('fx-cartwheel-step-in-backward')
    await authPage.getByLabel('Observation', { exact: true }).fill('Keep the leading hand steady.')
-   await authPage.getByRole('button', { name: 'Add note', exact: true }).click()
-   await authPage.getByText('Keep the leading hand steady.', { exact: true }).waitFor()
-   // Competitive notes stay editable with the existing note form.
-   await authPage.getByRole('button', { name: 'Edit', exact: true }).waitFor()
-   await authPage.reload({ waitUntil: 'networkidle' })
-   await authPage.getByRole('button', { name: /Browser Child C/ }).click()
-   assert.equal(await authPage.getByLabel('Focus 1', { exact: true }).inputValue(), 'Steady cartwheel')
-   await authPage.getByText('Keep the leading hand steady.', { exact: true }).waitFor()
+    await authPage.getByRole('button', { name: 'Add note', exact: true }).click()
+    await authPage.getByText('Keep the leading hand steady.', { exact: true }).waitFor()
+    // Competitive notes stay editable with the existing note form.
+    await authPage.getByRole('button', { name: 'Edit', exact: true }).waitFor()
+    await authPage.getByRole('button', { name: 'Floor Exercise', exact: true }).click()
+    const linkedNoteSkill = authPage.locator('.skill-card').filter({ has: authPage.getByRole('heading', { name: 'Cartwheel step-in backward', exact: true }) })
+    await linkedNoteSkill.getByRole('button', { name: 'Note', exact: true }).click()
+    await linkedNoteSkill.getByRole('button', { name: 'Edit note', exact: true }).click()
+    await linkedNoteSkill.locator('textarea').fill('Keep the leading hand steady and finish tall.')
+    await linkedNoteSkill.getByLabel('Signing PIN to edit note', { exact: true }).fill('1234')
+    await linkedNoteSkill.getByRole('button', { name: 'Save note', exact: true }).click()
+    await linkedNoteSkill.getByText('Keep the leading hand steady and finish tall.', { exact: true }).waitFor()
+    await authPage.getByRole('button', { name: 'Overview', exact: true }).click()
+    await authPage.getByRole('button', { name: 'Return to Rec', exact: true }).click()
+    await authPage.getByLabel('Signing PIN', { exact: true }).fill('1234')
+    await authPage.getByRole('button', { name: 'Confirm return to Rec', exact: true }).click()
+    await authPage.locator('.account-controls').getByText('Rec profile', { exact: false }).waitFor()
+    await authPage.reload({ waitUntil: 'networkidle' })
+    await authPage.getByRole('button', { name: /Browser Child C/ }).click()
+    assert.equal(await authPage.getByLabel('Focus 1', { exact: true }).inputValue(), 'Steady cartwheel')
 
-   await authPage.evaluate(() => sessionStorage.setItem('mgs-api-session-v1', 'expired-test-token'))
+    await authPage.evaluate(() => sessionStorage.setItem('mgs-api-session-v1', 'expired-test-token'))
    await authPage.reload({ waitUntil: 'networkidle' })
    await authPage.getByRole('heading', { name: 'Sign in to continue', exact: true }).waitFor()
    assert.match(await authPage.locator('.session-ended-state').innerText(), /private family data is hidden/)

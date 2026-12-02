@@ -129,6 +129,8 @@ export const coachCategorySchema = z.object({
   name: z.string().trim().min(1).max(60),
 })
 
+export const coachCategoryUpdateSchema = coachCategorySchema
+
 export const coachGroupSchema = z.object({
   name: z.string().trim().min(1).max(60),
   mode: z.enum(['rec', 'competitive']).default('rec'),
@@ -137,6 +139,7 @@ export const coachGroupSchema = z.object({
 export const coachGroupUpdateSchema = z.object({
   name: z.string().trim().min(1).max(60),
   mode: z.enum(['rec', 'competitive']),
+  categoryId: uuidSchema.optional(),
 })
 
 export const rosterMembershipSchema = z.object({
@@ -157,6 +160,11 @@ export const upgradeModeSchema = z.object({})
 
 export const approveModeSchema = z.object({
   pin: pinSchema,
+})
+
+export const downgradeModeSchema = z.object({
+  pin: pinSchema,
+  confirm: z.literal(true),
 })
 
 export const childSessionSchema = z.object({})

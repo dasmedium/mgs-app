@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import QRCode from 'qrcode'
 import {
-  coachCategorySchema, coachDescriptionSchema, coachGroupSchema, coachGroupUpdateSchema, confirmCoachSchema,
+  coachCategorySchema, coachCategoryUpdateSchema, coachDescriptionSchema, coachGroupSchema, coachGroupUpdateSchema, confirmCoachSchema,
   createInvitationSchema, groupInvitationCreateSchema, redeemGroupInvitationSchema, rosterMembershipSchema,
 } from '@mgs/contracts'
 import type { ChildRow } from '../authorization'
@@ -563,6 +563,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
         isDefault: Number(category.is_default) === 1,
         groups: groups.rows.filter(group => group.category_id === category.id).map(group => ({
           id: group.id,
+          categoryId: group.category_id,
           name: group.name,
           mode: group.mode,
           children: members.rows.filter(member => member.group_id === group.id).map(member => ({
@@ -596,9 +597,36 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     return { category: { id, name: input.name, isDefault: false, groups: [] } }
   })
 
+  app.patch('/v1/coach/categories/:id', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const id = stringParam((req.params as { id: string }).id, 'category id')
+    const input = parse(coachCategoryUpdateSchema, req.body)
+    const category = await deps.db.query<{ is_default: number }>(
+      `SELECT is_default FROM coach_categories WHERE id = $1 AND coach_account_id = $2`,
+      [id, ctx.account.id],
+    )
+    if (!category.rows[0]) throw notFound('That category was not found.')
+    if (Number(category.rows[0].is_default) === 1) throw conflict('default_category', 'Default categories cannot be renamed.')
+    try {
+      await deps.db.query(`UPDATE coach_categories SET name = $3 WHERE id = $1 AND coach_account_id = $2`, [id, ctx.account.id, input.name])
+    } catch (error) {
+      if (isUniqueViolation(error)) throw conflict('category_exists', 'That category already exists.')
+      throw error
+    }
+    return { category: { id, name: input.name, isDefault: false, groups: [] } }
+  })
+
   app.delete('/v1/coach/categories/:id', async req => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     const id = stringParam((req.params as { id: string }).id, 'category id')
+    const category = await deps.db.query<{ is_default: number }>(
+      `SELECT is_default FROM coach_categories WHERE id = $1 AND coach_account_id = $2`,
+      [id, ctx.account.id],
+    )
+    if (!category.rows[0]) throw notFound('That category was not found.')
+    if (Number(category.rows[0].is_default) === 1) throw conflict('default_category', 'Default categories cannot be removed.')
+    const groups = await deps.db.query(`SELECT 1 FROM coach_groups WHERE category_id = $1 LIMIT 1`, [id])
+    if (groups.rows.length) throw conflict('category_not_empty', 'Move or delete the groups in this category first.')
     const deleted = await deps.db.query(
       `DELETE FROM coach_categories WHERE id = $1 AND coach_account_id = $2 AND is_default = 0`,
       [id, ctx.account.id],
@@ -631,18 +659,28 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     const id = stringParam((req.params as { id: string }).id, 'group id')
     const input = parse(coachGroupUpdateSchema, req.body)
-    const owned = await deps.db.query(
-      `SELECT 1 FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE g.id = $1 AND c.coach_account_id = $2`,
+    const owned = await deps.db.query<{ category_id: string }>(
+      `SELECT g.category_id FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE g.id = $1 AND c.coach_account_id = $2`,
       [id, ctx.account.id],
     )
     if (!owned.rows.length) throw notFound('That group was not found.')
+    const categoryId = input.categoryId ?? owned.rows[0].category_id
+    const category = await deps.db.query(
+      `SELECT 1 FROM coach_categories WHERE id = $1 AND coach_account_id = $2`,
+      [categoryId, ctx.account.id],
+    )
+    if (!category.rows.length) throw notFound('That category was not found.')
     try {
-      await deps.db.query(`UPDATE coach_groups SET name = $3, mode = $4 WHERE id = $1 AND category_id IN (SELECT id FROM coach_categories WHERE coach_account_id = $2)`, [id, ctx.account.id, input.name, input.mode])
+      await deps.db.query(
+        `UPDATE coach_groups SET name = $3, mode = $4, category_id = $5
+          WHERE id = $1 AND category_id IN (SELECT id FROM coach_categories WHERE coach_account_id = $2)`,
+        [id, ctx.account.id, input.name, input.mode, categoryId],
+      )
     } catch (error) {
       if (isUniqueViolation(error)) throw conflict('group_exists', 'That group already exists in this category.')
       throw error
     }
-    return { group: { id, name: input.name, mode: input.mode } }
+    return { group: { id, name: input.name, mode: input.mode, categoryId } }
   })
 
   app.delete('/v1/coach/groups/:id', async req => {

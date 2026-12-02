@@ -15,6 +15,113 @@ function competitiveCurriculum(child: ChildRow) {
   return competitive
 }
 
+type SnapshotProgress = {
+  skillKey: string
+  stage: 'learn' | 'prac' | 'comp'
+  signedBy: string | null
+  signedAt: string | null
+  legacy: number
+  sourceMode: 'rec' | 'competitive' | null
+  version: number
+  updatedAt: string
+}
+
+type SnapshotNote = {
+  skillKey: string
+  body: string
+  authorAccountId: string
+  lastEditedBy: string | null
+  createdAt: string
+  updatedAt: string
+  version: number
+  sourceMode: 'rec' | 'competitive' | null
+}
+
+type ModeSnapshot = {
+  id: string
+  from_curriculum_key: string
+  progress_json: string
+  notes_json: string
+}
+
+async function captureSnapshot(
+  tx: Queryable,
+  child: ChildRow,
+  fromMode: 'rec' | 'competitive',
+  toMode: 'rec' | 'competitive',
+  now: string,
+) {
+  const progress = await tx.query<{
+    skill_key: string; stage: 'learn' | 'prac' | 'comp'; signed_by: string | null;
+    signed_at: string | null; legacy: number; source_mode: 'rec' | 'competitive' | null;
+    version: number; updated_at: string;
+  }>(
+    `SELECT skill_key, stage, signed_by, signed_at, legacy, source_mode, version, updated_at
+       FROM skill_progress WHERE child_id = $1`,
+    [child.id],
+  )
+  const notes = await tx.query<{
+    skill_key: string; body: string; author_account_id: string; last_edited_by: string | null;
+    created_at: string; updated_at: string; version: number; source_mode: 'rec' | 'competitive' | null;
+  }>(
+    `SELECT skill_key, body, author_account_id, last_edited_by, created_at, updated_at, version, source_mode
+       FROM skill_notes WHERE child_id = $1`,
+    [child.id],
+  )
+  const id = newId()
+  await tx.query(
+    `INSERT INTO mode_transition_snapshots
+      (id, child_id, from_mode, to_mode, from_curriculum_key, progress_json, notes_json, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      id,
+      child.id,
+      fromMode,
+      toMode,
+      child.curriculum_key,
+      JSON.stringify(progress.rows.map(row => ({
+        skillKey: row.skill_key,
+        stage: row.stage,
+        signedBy: row.signed_by,
+        signedAt: row.signed_at,
+        legacy: Number(row.legacy),
+        sourceMode: row.source_mode,
+        version: Number(row.version),
+        updatedAt: row.updated_at,
+      } satisfies SnapshotProgress))),
+      JSON.stringify(notes.rows.map(row => ({
+        skillKey: row.skill_key,
+        body: row.body,
+        authorAccountId: row.author_account_id,
+        lastEditedBy: row.last_edited_by,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        version: Number(row.version),
+        sourceMode: row.source_mode,
+      } satisfies SnapshotNote))),
+      now,
+    ],
+  )
+  return id
+}
+
+async function notifyGuardians(tx: Queryable, childId: string, actorAccountId: string, type: string, now: string) {
+  const guardians = await tx.query<{ account_id: string }>(
+    `SELECT account_id FROM guardian_links WHERE child_id = $1 AND account_id <> $2`,
+    [childId, actorAccountId],
+  )
+  for (const guardian of guardians.rows) {
+    await addInbox(tx, {
+      adultRecipientId: guardian.account_id,
+      childId,
+      type,
+      refType: 'child',
+      refId: childId,
+      now,
+    })
+  }
+}
+
 export async function requestCompetitiveUpgrade(
   tx: Queryable,
   deps: Deps,
@@ -64,6 +171,7 @@ export async function activateCompetitive(
 ) {
   if (child.mode === 'competitive') return false
   const competitive = competitiveCurriculum(child)
+  await captureSnapshot(tx, child, 'rec', 'competitive', now)
   const activated = await tx.query(
     `UPDATE child_profiles
         SET mode = 'competitive', pending_mode = NULL, curriculum_key = $2
@@ -108,5 +216,71 @@ export async function activateCompetitive(
     refId: child.id,
     now,
   })
+  return true
+}
+
+export async function downgradeCompetitive(
+  tx: Queryable,
+  deps: Deps,
+  ctx: SessionContext,
+  child: ChildRow,
+  now: string,
+) {
+  if (child.mode !== 'competitive') {
+    throw conflict('not_competitive', 'This profile is already in Rec mode.')
+  }
+  const snapshotResult = await tx.query<ModeSnapshot>(
+    `SELECT id, from_curriculum_key, progress_json, notes_json
+       FROM mode_transition_snapshots
+      WHERE child_id = $1 AND from_mode = 'rec' AND to_mode = 'competitive' AND restored_at IS NULL
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [child.id],
+  )
+  const snapshot = snapshotResult.rows[0]
+  if (!snapshot) {
+    throw new AppError(409, 'downgrade_unavailable', 'This profile does not have a recoverable Rec snapshot.')
+  }
+  const archivedSnapshotId = await captureSnapshot(tx, child, 'competitive', 'rec', now)
+  const progress = JSON.parse(snapshot.progress_json) as SnapshotProgress[]
+  const notes = JSON.parse(snapshot.notes_json) as SnapshotNote[]
+
+  await tx.query(`DELETE FROM skill_progress WHERE child_id = $1`, [child.id])
+  for (const row of progress) {
+    await tx.query(
+      `INSERT INTO skill_progress
+        (id, child_id, skill_key, stage, signed_by, signed_at, legacy, source_mode, version, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 0, 'rec', $7, $8)`,
+      [newId(), child.id, row.skillKey, row.stage, row.signedBy, row.signedAt, row.version, row.updatedAt],
+    )
+  }
+  await tx.query(`DELETE FROM skill_notes WHERE child_id = $1`, [child.id])
+  for (const row of notes) {
+    await tx.query(
+      `INSERT INTO skill_notes
+        (id, child_id, skill_key, body, author_account_id, last_edited_by, source_mode, created_at, updated_at, version)
+       VALUES ($1, $2, $3, $4, $5, $6, 'rec', $7, $8, $9)`,
+      [newId(), child.id, row.skillKey, row.body, row.authorAccountId, row.lastEditedBy, row.createdAt, row.updatedAt, row.version],
+    )
+  }
+  await tx.query(
+    `UPDATE child_profiles SET mode = 'rec', pending_mode = NULL, curriculum_key = $2 WHERE id = $1`,
+    [child.id, snapshot.from_curriculum_key],
+  )
+  await tx.query(`UPDATE mode_transition_snapshots SET restored_at = $2 WHERE id = $1`, [snapshot.id, now])
+  await tx.query(
+    `INSERT INTO profile_events (id, child_id, type, actor_account_id, detail, occurred_at)
+     VALUES ($1, $2, 'mode_downgraded', $3, $4, $5)`,
+    [newId(), child.id, ctx.account.id, JSON.stringify({ restoredSnapshotId: snapshot.id, archivedSnapshotId }), now],
+  )
+  await addInbox(tx, {
+    childRecipientId: child.id,
+    childId: child.id,
+    type: 'mode_downgraded',
+    refType: 'child',
+    refId: child.id,
+    now,
+  })
+  await notifyGuardians(tx, child.id, ctx.account.id, 'mode_downgraded', now)
   return true
 }

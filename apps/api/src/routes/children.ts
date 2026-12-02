@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify'
-import { approveModeSchema, createChildSchema, updateChildSchema } from '@mgs/contracts'
+import { approveModeSchema, createChildSchema, downgradeModeSchema, updateChildSchema } from '@mgs/contracts'
 import { curriculumFor, publishedCurriculumFor } from '@mgs/gymnastics'
 import type { ChildAccess, ChildRow } from '../authorization'
 import {
   childAccess, childView, loadChild, requireAdultAccess, requireGuardian, verifyPin,
 } from '../authorization'
 import { clearSessionCookie, createSession, requireRole, resolveSession, revokeSession } from '../auth'
-import { activateCompetitive, requestCompetitiveUpgrade } from '../competitive'
+import { activateCompetitive, downgradeCompetitive, requestCompetitiveUpgrade } from '../competitive'
 import { AppError, conflict } from '../errors'
 import { parse, stringParam } from '../http'
 import { displayCode, newId } from '../ids'
@@ -138,6 +138,21 @@ export function registerChildrenRoutes(app: FastifyInstance, deps: import('../au
       await activateCompetitive(tx, deps, ctx, child, now)
     })
     return { child: childView(await childAccess(deps.db, ctx, child.id), ctx) }
+  })
+
+  app.post('/v1/children/:id/mode-downgrade', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    requireAdultAccess(ctx)
+    const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
+    requireGuardian(access)
+    const input = parse(downgradeModeSchema, req.body)
+    await verifyPin(deps, ctx.account.id, input.pin)
+
+    const now = deps.now().toISOString()
+    await deps.db.transaction(async tx => {
+      await downgradeCompetitive(tx, deps, ctx, access.child, now)
+    })
+    return { child: childView(await childAccess(deps.db, ctx, access.child.id), ctx) }
   })
 
   app.post('/v1/children/:id/session', async (req, reply) => {

@@ -168,6 +168,64 @@ test('Competitive approval requires a pending upgrade request', async () => {
   assert.equal(approved.body.child.pendingMode, null)
 })
 
+test('guardian can downgrade Competitive mode and restore the saved Rec state', async () => {
+  const { call, db } = await harness()
+  const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
+  const created = await createChild(call, parent.token!)
+  const childId = created.body.child.id as string
+  const skillKey = recSkills.find(skill => skill.eventId !== 'vt')!.id
+
+  const progress = await call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
+    token: parent.token,
+    body: { stage: 'prac' },
+  })
+  assert.equal(progress.status, 200)
+  const note = await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {
+    token: parent.token,
+    body: { body: 'Keep the shape tidy.' },
+  })
+  assert.equal(note.status, 200)
+
+  await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+  const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+    token: parent.token,
+    body: { pin: '1234' },
+  })
+  assert.equal(approved.status, 200)
+  assert.equal(approved.body.child.mode, 'competitive')
+
+  const wrongPin = await call('POST', `/v1/children/${childId}/mode-downgrade`, {
+    token: parent.token,
+    body: { pin: '9999', confirm: true },
+  })
+  assert.equal(wrongPin.status, 403)
+
+  const downgraded = await call('POST', `/v1/children/${childId}/mode-downgrade`, {
+    token: parent.token,
+    body: { pin: '1234', confirm: true },
+  })
+  assert.equal(downgraded.status, 200)
+  assert.equal(downgraded.body.child.mode, 'rec')
+  assert.equal(downgraded.body.child.pendingMode, null)
+
+  const restoredProgress = await call('GET', `/v1/children/${childId}/progress`, { token: parent.token })
+  const restored = restoredProgress.body.entries.find((entry: { skillKey: string }) => entry.skillKey === skillKey)
+  assert.equal(restored.stage, 'prac')
+  assert.equal(restored.legacy, false)
+  assert.equal(restored.sourceMode, 'rec')
+  const restoredNotes = await call('GET', `/v1/children/${childId}/notes`, { token: parent.token })
+  assert.equal(restoredNotes.body.notes[0].body, 'Keep the shape tidy.')
+
+  const snapshots = await db.query<{ from_mode: string; to_mode: string; restored_at: string | null }>(
+    `SELECT from_mode, to_mode, restored_at FROM mode_transition_snapshots WHERE child_id = $1`,
+    [childId],
+  )
+  assert.deepEqual(snapshots.rows.map(row => [row.from_mode, row.to_mode, row.restored_at !== null]).sort(), [
+    ['competitive', 'rec', false],
+    ['rec', 'competitive', true],
+  ].sort())
+})
+
 test('idempotency keys cannot be reused for another skill command', async () => {
   const { call } = await harness()
   const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
