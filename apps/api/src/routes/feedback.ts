@@ -24,16 +24,18 @@ const goalView = (row: GoalRow) => ({
   updatedAt: row.updated_at,
 })
 
-const noteView = (row: NoteRow, legacy: boolean) => ({
+const noteView = (row: NoteRow, legacy: boolean, mode: 'rec' | 'competitive', childViewer = false) => ({
   skillKey: row.skill_key,
   body: row.body,
   legacy,
   sourceMode: row.source_mode,
-  author: { username: row.author_username },
-  lastEditedBy: row.editor_username ? { username: row.editor_username } : null,
+  author: { username: childViewer ? 'Coach note' : row.author_username },
+  lastEditedBy: childViewer ? null : row.editor_username ? { username: row.editor_username } : null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   version: Number(row.version),
+  canEdit: !childViewer && mode === 'competitive' && !legacy,
+  canDelete: !childViewer && mode === 'competitive' && !legacy,
 })
 
 // A note is only "legacy" once the profile has moved to Competitive and the note
@@ -137,7 +139,14 @@ export function registerFeedbackRoutes(app: FastifyInstance, deps: Deps) {
         ORDER BY n.updated_at DESC`,
       [access.child.id],
     )
-    return { notes: rows.rows.map(row => noteView(row, isLegacyNote(row, access.child.mode))) }
+    return {
+      notes: rows.rows.map(row => noteView(
+        row,
+        isLegacyNote(row, access.child.mode),
+        access.child.mode,
+        access.viaChildSession,
+      )),
+    }
   })
 
   app.put('/v1/children/:id/skills/:skillKey/note', async req => {
@@ -146,6 +155,9 @@ export function registerFeedbackRoutes(app: FastifyInstance, deps: Deps) {
     const params = req.params as { id: string; skillKey: string }
     const access = await childAccess(deps.db, ctx, stringParam(params.id, 'child id'))
     if (!access.guardian && !access.coach) throw notFound('That child profile was not found.')
+    if (access.child.mode === 'rec') {
+      throw conflict('rec_notes_read_only', 'Skill notes are read-only while this profile is in Rec mode.')
+    }
     const skillKey = stringParam(params.skillKey, 'skill key')
     validateSkillKey(access.child.mode, skillKey)
     const input = parse(noteSchema, req.body)
@@ -213,7 +225,7 @@ export function registerFeedbackRoutes(app: FastifyInstance, deps: Deps) {
         WHERE n.child_id = $1 AND n.skill_key = $2`,
       [access.child.id, skillKey],
     )
-    return { note: noteView(saved.rows[0], isLegacyNote(saved.rows[0], access.child.mode)) }
+    return { note: noteView(saved.rows[0], isLegacyNote(saved.rows[0], access.child.mode), access.child.mode) }
   })
 
   app.delete('/v1/children/:id/skills/:skillKey/note', async req => {
@@ -221,6 +233,9 @@ export function registerFeedbackRoutes(app: FastifyInstance, deps: Deps) {
     requireAdultAccess(ctx)
     const params = req.params as { id: string; skillKey: string }
     const access = await childAccess(deps.db, ctx, stringParam(params.id, 'child id'))
+    if (access.child.mode === 'rec') {
+      throw conflict('rec_notes_read_only', 'Skill notes are read-only while this profile is in Rec mode.')
+    }
     const skillKey = stringParam(params.skillKey, 'skill key')
     const input = parse(deleteNoteSchema, req.body)
     const existing = await deps.db.query<NoteRow>(`SELECT * FROM skill_notes WHERE child_id = $1 AND skill_key = $2`, [access.child.id, skillKey])

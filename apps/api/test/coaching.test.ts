@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { recSkills } from '@mgs/gymnastics'
 import { createChild, harness, registerAdult } from './helpers'
 
 async function setupGroup() {
@@ -40,6 +41,138 @@ test('coach group invitations return a one-time QR/link and preview does not lea
   assert.equal('child' in preview.body.invitation, false)
   assert.equal(JSON.stringify(preview.body.invitation).includes(childId), false)
   assert.equal(JSON.stringify(preview.body.invitation).includes('dob'), false)
+})
+
+test('targeted Competitive group invitations reach the intended Family Inbox and keep mode separate', async () => {
+  const context = await setupGroup()
+  const { call, coach, parent, childId } = context
+  const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const categoryId = roster.body.categories[0].id as string
+  const competitiveGroup = await call('POST', `/v1/coach/categories/${categoryId}/groups`, {
+    token: coach.token,
+    body: { name: 'Competitive Tuesday', mode: 'competitive' },
+  })
+  assert.equal(competitiveGroup.status, 201)
+  const groupId = competitiveGroup.body.group.id as string
+
+  const coachLink = await call('POST', `/v1/children/${childId}/invitations`, {
+    token: parent.token,
+    body: { targetEmail: coach.email },
+  })
+  assert.equal(coachLink.status, 201)
+  const linked = await call('POST', `/v1/invitations/${coachLink.body.invitation.token}/redeem`, {
+    token: coach.token,
+  })
+  assert.equal(linked.status, 201)
+
+  const created = await call('POST', `/v1/coach/groups/${groupId}/invitations`, {
+    token: coach.token,
+    body: { targetChildId: childId },
+  })
+  assert.equal(created.status, 201)
+  assert.equal(created.body.invitation.targeted, true)
+  assert.equal(created.body.invitation.targetChildId, childId)
+
+  const inbox = await call('GET', '/v1/inbox', { token: parent.token })
+  assert.equal(inbox.status, 200)
+  const invitationItem = inbox.body.items.find((item: { type: string }) => item.type === 'group_invitation_received')
+  assert.ok(invitationItem)
+  assert.equal(invitationItem.group.name, 'Competitive Tuesday')
+  assert.equal(invitationItem.group.mode, 'competitive')
+  assert.equal(invitationItem.resolved, false)
+
+  const joined = await call('POST', `/v1/group-invitations/${created.body.invitation.id}/redeem`, {
+    token: parent.token,
+    body: { childId },
+  })
+  assert.equal(joined.status, 201)
+  assert.equal(joined.body.modeActivated, false)
+
+  const child = await call('GET', `/v1/children/${childId}`, { token: parent.token })
+  assert.equal(child.body.child.mode, 'rec')
+  const after = await call('GET', '/v1/inbox', { token: parent.token })
+  const resolved = after.body.items.find((item: { type: string }) => item.type === 'group_invitation_received')
+  assert.equal(resolved.resolved, true)
+})
+
+test('group actions preview, apply unsigned stages, record conflicts, and audit results', async () => {
+  const context = await setupGroup()
+  const { call, db, coach, parent, childId, groupId } = context
+  const skillKey = recSkills[0].id
+
+  const coachLink = await call('POST', `/v1/children/${childId}/invitations`, {
+    token: parent.token,
+    body: { targetEmail: coach.email },
+  })
+  assert.equal(coachLink.status, 201)
+  const linked = await call('POST', `/v1/invitations/${coachLink.body.invitation.token}/redeem`, {
+    token: coach.token,
+  })
+  assert.equal(linked.status, 201)
+  const member = await call('POST', `/v1/coach/groups/${groupId}/children`, {
+    token: coach.token,
+    body: { childId },
+  })
+  assert.equal(member.status, 201)
+
+  const focus = await call('POST', `/v1/coach/groups/${groupId}/focus-skills`, {
+    token: coach.token,
+    body: { skillKey },
+  })
+  assert.equal(focus.status, 200)
+  const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
+  const rosterGroup = roster.body.categories.flatMap((category: { groups: Array<{ id: string; focusSkills: string[] }> }) => category.groups)
+    .find((group: { id: string }) => group.id === groupId)
+  assert.deepEqual(rosterGroup.focusSkills, [skillKey])
+
+  const preview = await call('POST', `/v1/coach/groups/${groupId}/actions/preview`, {
+    token: coach.token,
+    body: { action: 'set_stage', skillKey, stage: 'prac' },
+  })
+  assert.equal(preview.status, 200)
+  assert.equal(preview.body.preview.members[0].eligible, true)
+  assert.equal(preview.body.preview.members[0].currentVersion, null)
+
+  const applied = await call('POST', `/v1/coach/groups/${groupId}/actions`, {
+    token: coach.token,
+    body: {
+      action: 'set_stage',
+      skillKey,
+      stage: 'prac',
+      expected: [{ childId, version: null }],
+    },
+  })
+  assert.equal(applied.status, 200)
+  assert.equal(applied.body.results[0].status, 'applied')
+  assert.ok(applied.body.auditId)
+
+  const saved = await db.query<{ stage: string; version: number }>(
+    `SELECT stage, version FROM skill_progress WHERE child_id = $1 AND skill_key = $2`,
+    [childId, skillKey],
+  )
+  assert.equal(saved.rows[0].stage, 'prac')
+  assert.equal(Number(saved.rows[0].version), 1)
+  const audit = await db.query(`SELECT action_type, results_json FROM group_action_audits WHERE id = $1`, [applied.body.auditId])
+  assert.equal(audit.rows[0].action_type, 'set_stage')
+  assert.match(audit.rows[0].results_json, /applied/)
+
+  const changed = await call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
+    token: parent.token,
+    body: { stage: 'learn', version: 1 },
+  })
+  assert.equal(changed.status, 200)
+  const conflict = await call('POST', `/v1/coach/groups/${groupId}/actions`, {
+    token: coach.token,
+    body: {
+      action: 'set_stage',
+      skillKey,
+      stage: 'prac',
+      expected: [{ childId, version: 1 }],
+    },
+  })
+  assert.equal(conflict.status, 200)
+  assert.equal(conflict.body.results[0].status, 'conflict')
+  assert.equal(conflict.body.results[0].reason, 'version_conflict')
 })
 
 test('group redemption is guardian-only, single-use, atomic, and not cross-coach', async () => {

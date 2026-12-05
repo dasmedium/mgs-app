@@ -44,16 +44,18 @@ test('guardians can create, update, and clear focus slots with version checks', 
 })
 
 test('child sessions can read goals but cannot edit goals or notes', async () => {
-  const { call } = await harness()
+  const { call, db } = await harness()
   const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
   const created = await createChild(call, parent.token!)
   const childId = created.body.child.id as string
   await call('PUT', `/v1/children/${childId}/goals/2`, { token: parent.token, body: { text: 'Hold a handstand' } })
   const skillKey = recSkills[0].id
-  await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {
-    token: parent.token,
-    body: { body: 'Adult observation' },
-  })
+  await db.query(
+    `INSERT INTO skill_notes
+      (id, child_id, skill_key, body, author_account_id, source_mode, created_at, updated_at, version)
+     VALUES ('child-visible-note', $1, $2, 'Adult observation', $3, 'rec', '2026-11-28T12:00:00.000Z', '2026-11-28T12:00:00.000Z', 1)`,
+    [childId, skillKey, parent.account.id],
+  )
 
   const childSession = await call('POST', `/v1/children/${childId}/session`, { token: parent.token })
   const childToken = childSession.body.token as string
@@ -65,6 +67,8 @@ test('child sessions can read goals but cannot edit goals or notes', async () =>
   const notes = await call('GET', `/v1/children/${childId}/notes`, { token: childToken })
   assert.equal(notes.status, 200)
   assert.equal(notes.body.notes[0].body, 'Adult observation')
+  assert.equal(notes.body.notes[0].author.username, 'Coach note')
+  assert.equal(notes.body.notes[0].canEdit, false)
 
   const goalWrite = await call('PUT', `/v1/children/${childId}/goals/3`, {
     token: childToken,
@@ -85,6 +89,11 @@ test('note edits and removals require the signing PIN and a current version', as
   const created = await createChild(call, parent.token!)
   const childId = created.body.child.id as string
   const skillKey = recSkills[0].id
+  await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+  await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+    token: parent.token,
+    body: { pin: '1234' },
+  })
 
   const createdNote = await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {
     token: parent.token,
@@ -92,7 +101,7 @@ test('note edits and removals require the signing PIN and a current version', as
   })
   assert.equal(createdNote.status, 200)
   assert.equal(createdNote.body.note.version, 1)
-  // A note authored during Rec mode is current, not a retained legacy note.
+  // Competitive notes remain editable with the existing PIN/version protections.
   assert.equal(createdNote.body.note.legacy, false)
 
   const withoutPin = await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {
@@ -132,6 +141,39 @@ test('note edits and removals require the signing PIN and a current version', as
 
   const notes = await call('GET', `/v1/children/${childId}/notes`, { token: parent.token })
   assert.deepEqual(notes.body.notes, [])
+})
+
+test('Rec profiles expose existing notes but reject note mutations', async () => {
+  const { call, db } = await harness()
+  const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
+  const created = await createChild(call, parent.token!)
+  const childId = created.body.child.id as string
+  const skillKey = recSkills[0].id
+  await db.query(
+    `INSERT INTO skill_notes
+      (id, child_id, skill_key, body, author_account_id, source_mode, created_at, updated_at, version)
+     VALUES ('rec-read-only-note', $1, $2, 'Restored Rec observation', $3, 'rec', '2026-11-28T12:00:00.000Z', '2026-11-28T12:00:00.000Z', 1)`,
+    [childId, skillKey, parent.account.id],
+  )
+
+  const notes = await call('GET', `/v1/children/${childId}/notes`, { token: parent.token })
+  assert.equal(notes.status, 200)
+  assert.equal(notes.body.notes[0].body, 'Restored Rec observation')
+  assert.equal(notes.body.notes[0].canEdit, false)
+
+  const write = await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {
+    token: parent.token,
+    body: { body: 'Should be blocked' },
+  })
+  assert.equal(write.status, 409)
+  assert.equal(write.body.error.code, 'rec_notes_read_only')
+
+  const remove = await call('DELETE', `/v1/children/${childId}/skills/${skillKey}/note`, {
+    token: parent.token,
+    body: { pin: '1234', version: 1 },
+  })
+  assert.equal(remove.status, 409)
+  assert.equal(remove.body.error.code, 'rec_notes_read_only')
 })
 
 test('inbox items stay with their recipient and track read state', async () => {
@@ -266,6 +308,13 @@ test('a confirmed coach can assign focus and add notes with their own PIN', asyn
   })
   assert.equal(goals.status, 200)
   assert.equal((await call('GET', `/v1/children/${childId}/goals`, { token: coach.token })).status, 200)
+
+  await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+  const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+    token: parent.token,
+    body: { pin: '1234' },
+  })
+  assert.equal(approved.status, 200)
 
   const skillKey = recSkills[0].id
   const note = await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {

@@ -81,10 +81,31 @@ test('child sessions cannot administer profiles or cross the child boundary', as
 })
 
 test('child dashboard composes scoped focus, progress, and child updates', async () => {
-  const { call } = await harness()
+  const { call, db } = await harness()
   const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
+  const coach = await registerAdult(call, { roles: ['coach'], username: 'practice_coach' })
   const created = await createChild(call, parent.token!)
   const childId = created.body.child.id as string
+  await db.query(
+    `INSERT INTO coach_links
+      (child_id, coach_account_id, status, private_description, created_at, confirmed_at)
+     VALUES ($1, $2, 'active', 'Private coach-only context', '2026-11-28T12:00:00.000Z', '2026-11-28T12:00:00.000Z')`,
+    [childId, coach.account.id],
+  )
+  await db.query(
+    `INSERT INTO coach_categories (id, coach_account_id, name, is_default, created_at)
+     VALUES ('dashboard-category', $1, 'Morning practice', 0, '2026-11-28T12:00:00.000Z')`,
+    [coach.account.id],
+  )
+  await db.query(
+    `INSERT INTO coach_groups (id, category_id, name, mode, created_at)
+     VALUES ('dashboard-group', 'dashboard-category', 'Tuesday group', 'competitive', '2026-11-28T12:00:00.000Z')`,
+  )
+  await db.query(
+    `INSERT INTO coach_group_members (group_id, child_id, created_at)
+     VALUES ('dashboard-group', $1, '2026-11-28T12:00:00.000Z')`,
+    [childId],
+  )
   const goal = await call('PUT', `/v1/children/${childId}/goals/2`, {
     token: parent.token,
     body: { text: 'Hold a steady handstand' },
@@ -111,6 +132,14 @@ test('child dashboard composes scoped focus, progress, and child updates', async
     [3, 'Land softly'],
   ])
   assert.equal(dashboard.body.progress.entries[0].stage, 'comp')
+  assert.deepEqual(dashboard.body.coaches.map((entry: { username: string }) => entry.username), ['practice_coach'])
+  assert.deepEqual(dashboard.body.groups.map((entry: { name: string; mode: string; categoryName: string }) => [
+    entry.name,
+    entry.mode,
+    entry.categoryName,
+  ]), [['Tuesday group', 'competitive', 'Morning practice']])
+  assert.equal(JSON.stringify(dashboard.body).includes('Private coach-only context'), false)
+  assert.equal(JSON.stringify(dashboard.body).includes('@example.com'), false)
   assert.deepEqual(
     dashboard.body.updates.map((update: { type: string }) => update.type).sort(),
     ['goal_changed', 'goal_changed', 'star_skill_signed'].sort(),
@@ -180,11 +209,12 @@ test('guardian can downgrade Competitive mode and restore the saved Rec state', 
     body: { stage: 'prac' },
   })
   assert.equal(progress.status, 200)
-  const note = await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {
-    token: parent.token,
-    body: { body: 'Keep the shape tidy.' },
-  })
-  assert.equal(note.status, 200)
+  await db.query(
+    `INSERT INTO skill_notes
+      (id, child_id, skill_key, body, author_account_id, source_mode, created_at, updated_at, version)
+     VALUES ('downgrade-rec-note', $1, $2, 'Keep the shape tidy.', $3, 'rec', '2026-11-28T12:00:00.000Z', '2026-11-28T12:00:00.000Z', 1)`,
+    [childId, skillKey, parent.account.id],
+  )
 
   await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
   const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
@@ -285,7 +315,7 @@ test('request-linked signing approves the matching request instead of supersedin
 })
 
 test('prescribed Rec vault progress is explicitly marked legacy after upgrade', async () => {
-  const { call } = await harness()
+  const { call, db } = await harness()
   const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
   const created = await createChild(call, parent.token!)
   const childId = created.body.child.id as string
@@ -306,11 +336,12 @@ test('prescribed Rec vault progress is explicitly marked legacy after upgrade', 
     body: { stage: 'prac' },
   })
   assert.equal(saved.status, 200)
-  const note = await call('PUT', `/v1/children/${childId}/skills/${vault!.id}/note`, {
-    token: parent.token,
-    body: { body: 'Rec-only observation' },
-  })
-  assert.equal(note.status, 200)
+  await db.query(
+    `INSERT INTO skill_notes
+      (id, child_id, skill_key, body, author_account_id, source_mode, created_at, updated_at, version)
+     VALUES ('vault-rec-note', $1, $2, 'Rec-only observation', $3, 'rec', '2026-11-28T12:00:00.000Z', '2026-11-28T12:00:00.000Z', 1)`,
+    [childId, vault!.id, parent.account.id],
+  )
   await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
   const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,

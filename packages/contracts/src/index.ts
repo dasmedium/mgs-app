@@ -148,6 +148,32 @@ export const rosterMembershipSchema = z.object({
 
 export const groupInvitationCreateSchema = z.object({
   groupId: uuidSchema,
+  targetChildId: uuidSchema.optional(),
+  targetGuardianAccountId: uuidSchema.optional(),
+}).refine(value => !value.targetGuardianAccountId || value.targetChildId, {
+  message: 'A guardian target requires a child target.',
+  path: ['targetGuardianAccountId'],
+})
+
+export const groupFocusSkillSchema = z.object({
+  skillKey: skillKeySchema,
+})
+
+export const groupActionPreviewSchema = z.object({
+  action: z.literal('set_stage'),
+  skillKey: skillKeySchema,
+  stage: unsignedStageSchema,
+  childIds: z.array(uuidSchema).max(200).optional(),
+})
+
+export const groupActionApplySchema = z.object({
+  action: z.literal('set_stage'),
+  skillKey: skillKeySchema,
+  stage: unsignedStageSchema,
+  expected: z.array(z.object({
+    childId: uuidSchema,
+    version: z.number().int().nonnegative().nullable(),
+  })).min(1).max(200),
 })
 
 export const redeemGroupInvitationSchema = z.object({
@@ -211,6 +237,25 @@ export type ChildDashboardResponse = {
       updatedAt: string
     }>
   }
+  coaches: Array<{
+    accountId: string
+    username: string
+    firstName: string
+    lastInitial: string
+    displayCode: string
+  }>
+  groups: Array<{
+    id: string
+    name: string
+    categoryName: string
+    mode: 'rec' | 'competitive'
+    coach: {
+      accountId: string
+      firstName: string
+      lastInitial: string
+      displayCode: string
+    }
+  }>
   updates: Array<{
     id: string
     type: string

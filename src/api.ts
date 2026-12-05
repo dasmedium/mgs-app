@@ -53,6 +53,8 @@ export type NoteEntry = {
   createdAt: string
   updatedAt: string
   version: number
+  canEdit: boolean
+  canDelete: boolean
 }
 
 export type InboxItem = {
@@ -65,6 +67,11 @@ export type InboxItem = {
   createdAt: string
   readAt: string | null
   resolved: boolean
+  group?: {
+    name: string
+    mode: 'rec' | 'competitive'
+    coach: { firstName: string; lastInitial: string; displayCode: string }
+  }
 }
 
 export type CoachLink = {
@@ -106,6 +113,7 @@ export type CoachRosterGroup = {
   name: string
   mode: 'rec' | 'competitive'
   children: CoachRosterChild[]
+  focusSkills: string[]
 }
 
 export type CoachRosterCategory = {
@@ -139,6 +147,8 @@ export type CreatedGroupInvitation = {
   expiresAt: string
   group: { id: string; name: string; mode: 'rec' | 'competitive'; categoryName: string }
   coach: { firstName: string; lastInitial: string; displayCode: string }
+  targeted: boolean
+  targetChildId: string | null
 }
 
 export type GroupInvitationPreview = {
@@ -447,6 +457,53 @@ export async function removeGroupMember(groupId: string, childId: string) {
   )
 }
 
+export async function addGroupFocusSkill(groupId: string, skillKey: string) {
+  return request<{ focusSkill: { skillKey: string } }>(
+    `/v1/coach/groups/${encodeURIComponent(groupId)}/focus-skills`,
+    { method: 'POST', body: JSON.stringify({ skillKey }) },
+  )
+}
+
+export async function removeGroupFocusSkill(groupId: string, skillKey: string) {
+  return request<{ removed: boolean }>(
+    `/v1/coach/groups/${encodeURIComponent(groupId)}/focus-skills/${encodeURIComponent(skillKey)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export type GroupActionMember = {
+  childId: string
+  child: { firstName: string; lastInitial: string }
+  currentStage: 'learn' | 'prac' | 'comp' | null
+  currentVersion: number | null
+  eligible: boolean
+  reason: string | null
+}
+
+export type GroupActionPreview = {
+  action: 'set_stage'
+  skillKey: string
+  stage: 'learn' | 'prac'
+  members: GroupActionMember[]
+}
+
+export async function previewGroupAction(groupId: string, skillKey: string, stage: 'learn' | 'prac') {
+  return request<{ preview: GroupActionPreview }>(
+    `/v1/coach/groups/${encodeURIComponent(groupId)}/actions/preview`,
+    { method: 'POST', body: JSON.stringify({ action: 'set_stage', skillKey, stage }) },
+  )
+}
+
+export async function applyGroupAction(groupId: string, skillKey: string, stage: 'learn' | 'prac', expected: Array<{ childId: string; version: number | null }>) {
+  return request<{
+    auditId: string
+    results: Array<{ childId: string; status: 'applied' | 'skipped' | 'conflict'; reason?: string; version?: number }>
+  }>(
+    `/v1/coach/groups/${encodeURIComponent(groupId)}/actions`,
+    { method: 'POST', body: JSON.stringify({ action: 'set_stage', skillKey, stage, expected }) },
+  )
+}
+
 export async function updateCoachGroupDetails(groupId: string, name: string, mode: 'rec' | 'competitive', categoryId: string) {
   return request<{ group: { id: string; name: string; mode: 'rec' | 'competitive'; categoryId: string } }>(
     `/v1/coach/groups/${encodeURIComponent(groupId)}`,
@@ -480,10 +537,10 @@ export async function groupInvitations() {
   return request<{ invitations: CoachGroupInvitation[] }>('/v1/coach/group-invitations')
 }
 
-export async function createGroupInvitation(groupId: string) {
+export async function createGroupInvitation(groupId: string, targetChildId?: string) {
   return request<{ invitation: CreatedGroupInvitation }>(
     `/v1/coach/groups/${encodeURIComponent(groupId)}/invitations`,
-    { method: 'POST', body: JSON.stringify({ groupId }) },
+    { method: 'POST', body: JSON.stringify({ groupId, ...(targetChildId ? { targetChildId } : {}) }) },
   )
 }
 

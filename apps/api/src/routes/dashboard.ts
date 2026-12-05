@@ -18,6 +18,23 @@ type InboxRow = {
   created_at: string
   read_at: string | null
 }
+type CoachRow = {
+  account_id: string
+  username: string
+  first_name: string
+  last_initial: string
+  display_code: string
+}
+type GroupRow = {
+  id: string
+  name: string
+  category_name: string
+  mode: 'rec' | 'competitive'
+  coach_account_id: string
+  coach_first_name: string
+  coach_last_initial: string
+  coach_display_code: string
+}
 
 export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/v1/children/:id/dashboard', async req => {
@@ -31,7 +48,7 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
       const viewer = childView(access, ctx)
       const viewerAccess: 'guardian' | 'child' = access.viaChildSession ? 'child' : 'guardian'
       const viewerDob = access.guardian || access.viaChildSession ? child.dob : undefined
-      const [goals, progress, updates] = await Promise.all([
+      const [goals, progress, updates, coaches, groups] = await Promise.all([
         tx.query<GoalRow>(
           `SELECT slot, text, version, updated_at FROM goals WHERE child_id = $1 ORDER BY slot`,
           [child.id],
@@ -48,6 +65,31 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
             WHERE child_recipient_id = $1
             ORDER BY created_at DESC
             LIMIT 8`,
+          [child.id],
+        ),
+        tx.query<CoachRow>(
+          `SELECT a.id AS account_id, a.username, a.first_name, a.last_initial, a.display_code
+             FROM coach_links cl
+             JOIN accounts a ON a.id = cl.coach_account_id
+            WHERE cl.child_id = $1 AND cl.status = 'active' AND cl.revoked_at IS NULL
+            ORDER BY a.first_name, a.last_initial, a.username`,
+          [child.id],
+        ),
+        tx.query<GroupRow>(
+          `SELECT g.id, g.name, c.name AS category_name, g.mode,
+                  a.id AS coach_account_id, a.first_name AS coach_first_name,
+                  a.last_initial AS coach_last_initial, a.display_code AS coach_display_code
+             FROM coach_group_members gm
+             JOIN coach_groups g ON g.id = gm.group_id
+             JOIN coach_categories c ON c.id = g.category_id
+             JOIN coach_links cl
+               ON cl.child_id = gm.child_id
+              AND cl.coach_account_id = c.coach_account_id
+              AND cl.status = 'active'
+              AND cl.revoked_at IS NULL
+             JOIN accounts a ON a.id = c.coach_account_id
+            WHERE gm.child_id = $1
+            ORDER BY g.name, c.name`,
           [child.id],
         ),
       ])
@@ -85,6 +127,25 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
           curriculumKey: child.curriculum_key,
           entries: progress.rows.map(row => progressView(row, row.username)),
         },
+        coaches: coaches.rows.map(row => ({
+          accountId: row.account_id,
+          username: row.username,
+          firstName: row.first_name,
+          lastInitial: row.last_initial,
+          displayCode: row.display_code,
+        })),
+        groups: groups.rows.map(row => ({
+          id: row.id,
+          name: row.name,
+          categoryName: row.category_name,
+          mode: row.mode,
+          coach: {
+            accountId: row.coach_account_id,
+            firstName: row.coach_first_name,
+            lastInitial: row.coach_last_initial,
+            displayCode: row.coach_display_code,
+          },
+        })),
         updates: updates.rows.map(row => ({
           id: row.id,
           type: row.type,

@@ -2,10 +2,12 @@ import type { FastifyInstance } from 'fastify'
 import QRCode from 'qrcode'
 import {
   coachCategorySchema, coachCategoryUpdateSchema, coachDescriptionSchema, coachGroupSchema, coachGroupUpdateSchema, confirmCoachSchema,
-  createInvitationSchema, groupInvitationCreateSchema, redeemGroupInvitationSchema, rosterMembershipSchema,
+  createInvitationSchema, groupActionApplySchema, groupActionPreviewSchema, groupFocusSkillSchema,
+  groupInvitationCreateSchema, redeemGroupInvitationSchema, rosterMembershipSchema,
 } from '@mgs/contracts'
+import { validProgressKeys } from '@mgs/gymnastics'
 import type { ChildRow } from '../authorization'
-import { addInbox, childAccess, childView, loadChild, requireGuardian, verifyPin } from '../authorization'
+import { addInbox, childAccess, childView, loadChild, recordProgressEvent, requireGuardian, verifyPin } from '../authorization'
 import { requireRole, resolveSession } from '../auth'
 import { activateCompetitive, requestCompetitiveUpgrade } from '../competitive'
 import { AppError, conflict, isUniqueViolation, notFound } from '../errors'
@@ -50,6 +52,8 @@ type GroupInvitationRow = {
   redeemed_at: string | null
   redeemed_by: string | null
   revoked_at: string | null
+  target_child_id: string | null
+  target_guardian_account_id: string | null
   group_name: string
   group_mode: 'rec' | 'competitive'
   category_name: string
@@ -59,6 +63,14 @@ type GroupInvitationRow = {
 }
 
 async function findGroupInvitation(deps: Deps, rawToken: string) {
+  return findGroupInvitationBy(deps, 'gi.token_hash = $1', [sha256(rawToken)])
+}
+
+async function findGroupInvitationForRedemption(deps: Deps, reference: string) {
+  return findGroupInvitationBy(deps, '(gi.id = $1 OR gi.token_hash = $2)', [reference, sha256(reference)])
+}
+
+async function findGroupInvitationBy(deps: Deps, condition: string, values: string[]) {
   const result = await deps.db.query<GroupInvitationRow>(
     `SELECT gi.*, g.name AS group_name, g.mode AS group_mode, c.name AS category_name,
             a.first_name AS coach_first_name, a.last_initial AS coach_last_initial, a.display_code AS coach_display_code
@@ -66,8 +78,8 @@ async function findGroupInvitation(deps: Deps, rawToken: string) {
        JOIN coach_groups g ON g.id = gi.group_id
        JOIN coach_categories c ON c.id = g.category_id
        JOIN accounts a ON a.id = gi.coach_account_id
-      WHERE gi.token_hash = $1 AND gi.revoked_at IS NULL`,
-    [sha256(rawToken)],
+       WHERE ${condition} AND gi.revoked_at IS NULL`,
+    values,
   )
   const invitation = result.rows[0]
   if (!invitation) throw notFound('That group invitation is not valid.')
@@ -89,6 +101,8 @@ const groupInviteView = (invitation: GroupInvitationRow) => ({
     displayCode: invitation.coach_display_code,
   },
   expiresAt: invitation.expires_at,
+  targeted: !!invitation.target_child_id,
+  targetChildId: invitation.target_child_id,
 })
 
 async function activeLink(db: import('../db').Db, childId: string, coachId: string) {
@@ -234,9 +248,12 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
   app.post('/v1/coach/groups/:groupId/invitations', async (req, reply) => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     limit(req.ip, ctx.account.id, 'group-invite-create')
-    const groupId = parse(groupInvitationCreateSchema, {
+    const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {}
+    const input = parse(groupInvitationCreateSchema, {
+      ...body,
       groupId: stringParam((req.params as { groupId: string }).groupId, 'group id'),
-    }).groupId
+    })
+    const groupId = input.groupId
     const group = await deps.db.query<{ id: string; name: string; mode: 'rec' | 'competitive'; category_name: string }>(
       `SELECT g.id, g.name, g.mode, c.name AS category_name
          FROM coach_groups g
@@ -245,16 +262,55 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
       [groupId, ctx.account.id],
     )
     if (!group.rows[0]) throw notFound('That group was not found.')
+    let targetGuardianAccountId: string | null = null
+    if (input.targetChildId) {
+      if (!await activeLink(deps.db, input.targetChildId, ctx.account.id)) {
+        throw notFound('That linked child was not found.')
+      }
+      const guardians = await deps.db.query<{ account_id: string }>(
+        `SELECT account_id FROM guardian_links WHERE child_id = $1 ORDER BY account_id`,
+        [input.targetChildId],
+      )
+      if (!guardians.rows.length) {
+        throw new AppError(422, 'target_guardian_missing', 'That gymnast does not have a guardian account available for a targeted invitation.')
+      }
+      if (input.targetGuardianAccountId && !guardians.rows.some(row => row.account_id === input.targetGuardianAccountId)) {
+        throw notFound('That guardian is not linked to the selected child.')
+      }
+      targetGuardianAccountId = input.targetGuardianAccountId ?? guardians.rows[0].account_id
+    }
 
     const raw = randomToken()
     const now = deps.now()
     const expiresAt = new Date(now.getTime() + deps.config.groupInviteTtlMs).toISOString()
     const id = newId()
-    await deps.db.query(
-      `INSERT INTO coach_group_invitations (id, group_id, coach_account_id, token_hash, created_at, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, groupId, ctx.account.id, sha256(raw), now.toISOString(), expiresAt],
-    )
+    await deps.db.transaction(async tx => {
+      await tx.query(
+        `INSERT INTO coach_group_invitations
+          (id, group_id, coach_account_id, token_hash, created_at, expires_at, target_child_id, target_guardian_account_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          id,
+          groupId,
+          ctx.account.id,
+          sha256(raw),
+          now.toISOString(),
+          expiresAt,
+          input.targetChildId ?? null,
+          targetGuardianAccountId,
+        ],
+      )
+      if (targetGuardianAccountId && input.targetChildId) {
+        await addInbox(tx, {
+          adultRecipientId: targetGuardianAccountId,
+          childId: input.targetChildId,
+          type: 'group_invitation_received',
+          refType: 'group_invitation',
+          refId: id,
+          now: now.toISOString(),
+        })
+      }
+    })
     const joinLink = `${deps.config.publicAppUrl}/join/${raw}`
     const qrSvg = await QRCode.toString(joinLink, { type: 'svg', errorCorrectionLevel: 'M', margin: 1, width: 240 })
     reply.status(201)
@@ -265,6 +321,8 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
         joinLink,
         qrSvg,
         expiresAt,
+        targeted: !!input.targetChildId,
+        targetChildId: input.targetChildId ?? null,
         group: { id: groupId, name: group.rows[0].name, mode: group.rows[0].mode, categoryName: group.rows[0].category_name },
         coach: {
           firstName: ctx.account.first_name,
@@ -282,7 +340,9 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     return {
       invitation: {
         ...groupInviteView(invitation),
-        canRedeem: ctx.childProfileId === null && ctx.roles.includes('parent'),
+        canRedeem: ctx.childProfileId === null
+          && ctx.roles.includes('parent')
+          && (!invitation.target_guardian_account_id || invitation.target_guardian_account_id === ctx.account.id),
       },
     }
   })
@@ -291,7 +351,14 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'parent')
     limit(req.ip, ctx.account.id, 'group-invite-redeem')
     const input = parse(redeemGroupInvitationSchema, req.body)
-    const invitation = await findGroupInvitation(deps, stringParam((req.params as { token: string }).token, 'group invitation token'))
+    const reference = stringParam((req.params as { token: string }).token, 'group invitation token')
+    const invitation = await findGroupInvitationForRedemption(deps, reference)
+    if (invitation.target_guardian_account_id && invitation.target_guardian_account_id !== ctx.account.id) {
+      throw new AppError(403, 'invitation_not_for_you', 'This targeted group invitation was sent to another guardian.')
+    }
+    if (invitation.target_child_id && invitation.target_child_id !== input.childId) {
+      throw conflict('invitation_child_mismatch', 'This invitation is for a different gymnast in your family.')
+    }
     const access = await childAccess(deps.db, ctx, input.childId)
     requireGuardian(access)
     const approveCompetitive = input.approveCompetitive === true
@@ -556,6 +623,15 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
         ORDER BY cp.first_name`,
       [ctx.account.id],
     )
+    const focusSkills = await deps.db.query<{ group_id: string; skill_key: string }>(
+      `SELECT f.group_id, f.skill_key
+         FROM coach_group_focus_skills f
+         JOIN coach_groups g ON g.id = f.group_id
+         JOIN coach_categories c ON c.id = g.category_id
+        WHERE c.coach_account_id = $1
+        ORDER BY f.created_at, f.skill_key`,
+      [ctx.account.id],
+    )
     return {
       categories: categories.rows.map(category => ({
         id: category.id,
@@ -566,6 +642,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
           categoryId: group.category_id,
           name: group.name,
           mode: group.mode,
+          focusSkills: focusSkills.rows.filter(skill => skill.group_id === group.id).map(skill => skill.skill_key),
           children: members.rows.filter(member => member.group_id === group.id).map(member => ({
             id: member.child_id,
             firstName: member.first_name,
@@ -576,6 +653,225 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
         })),
       })),
     }
+  })
+
+  app.post('/v1/coach/groups/:id/focus-skills', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const groupId = stringParam((req.params as { id: string }).id, 'group id')
+    const owned = await deps.db.query(
+      `SELECT 1 FROM coach_groups g
+        JOIN coach_categories c ON c.id = g.category_id
+       WHERE g.id = $1 AND c.coach_account_id = $2`,
+      [groupId, ctx.account.id],
+    )
+    if (!owned.rows.length) throw notFound('That group was not found.')
+    const input = parse(groupFocusSkillSchema, req.body)
+    if (!validProgressKeys('rec').has(input.skillKey)) {
+      throw new AppError(422, 'unknown_skill', 'That skill is not available as a group focus.')
+    }
+    await deps.db.query(
+      `INSERT INTO coach_group_focus_skills (group_id, skill_key, created_at)
+       VALUES ($1, $2, $3) ON CONFLICT (group_id, skill_key) DO NOTHING`,
+      [groupId, input.skillKey, deps.now().toISOString()],
+    )
+    return { focusSkill: { skillKey: input.skillKey } }
+  })
+
+  app.delete('/v1/coach/groups/:id/focus-skills/:skillKey', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const params = req.params as { id: string; skillKey: string }
+    const groupId = stringParam(params.id, 'group id')
+    const skillKey = stringParam(params.skillKey, 'skill key')
+    const removed = await deps.db.query(
+      `DELETE FROM coach_group_focus_skills
+        WHERE group_id = $1
+          AND skill_key = $2
+          AND group_id IN (
+            SELECT g.id FROM coach_groups g
+            JOIN coach_categories c ON c.id = g.category_id
+            WHERE c.coach_account_id = $3
+          )`,
+      [groupId, skillKey, ctx.account.id],
+    )
+    if (!removed.rowCount) throw notFound('That group focus skill was not found.')
+    return { removed: true }
+  })
+
+  app.post('/v1/coach/groups/:id/actions/preview', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const groupId = stringParam((req.params as { id: string }).id, 'group id')
+    const input = parse(groupActionPreviewSchema, req.body)
+    const owned = await deps.db.query(
+      `SELECT 1 FROM coach_groups g
+        JOIN coach_categories c ON c.id = g.category_id
+       WHERE g.id = $1 AND c.coach_account_id = $2`,
+      [groupId, ctx.account.id],
+    )
+    if (!owned.rows.length) throw notFound('That group was not found.')
+    const members = await deps.db.query<{
+      child_id: string
+      first_name: string
+      last_initial: string
+      mode: 'rec' | 'competitive'
+      skill_stage: 'learn' | 'prac' | 'comp' | null
+      skill_version: number | null
+      skill_legacy: number | null
+    }>(
+      `SELECT cp.id AS child_id, cp.first_name, cp.last_initial, cp.mode,
+              sp.stage AS skill_stage, sp.version AS skill_version, sp.legacy AS skill_legacy
+         FROM coach_group_members gm
+         JOIN child_profiles cp ON cp.id = gm.child_id AND cp.archived_at IS NULL
+         JOIN coach_groups g ON g.id = gm.group_id
+         JOIN coach_categories c ON c.id = g.category_id
+         JOIN coach_links cl
+           ON cl.child_id = cp.id AND cl.coach_account_id = c.coach_account_id
+          AND cl.status = 'active' AND cl.revoked_at IS NULL
+         LEFT JOIN skill_progress sp
+           ON sp.child_id = cp.id AND sp.skill_key = $2
+        WHERE gm.group_id = $1
+        ORDER BY cp.first_name, cp.last_initial`,
+      [groupId, input.skillKey],
+    )
+    const selected = input.childIds ? new Set(input.childIds) : null
+    return {
+      preview: {
+        action: input.action,
+        skillKey: input.skillKey,
+        stage: input.stage,
+        members: members.rows
+          .filter(member => !selected || selected.has(member.child_id))
+          .map(member => {
+            const currentVersion = member.skill_version === null ? null : Number(member.skill_version)
+            let reason: string | null = null
+            if (!validProgressKeys(member.mode).has(input.skillKey)) reason = 'unknown_skill'
+            else if (Number(member.skill_legacy) === 1) reason = 'legacy_progress'
+            else if (member.skill_stage === 'comp') reason = 'signed_stage'
+            return {
+              childId: member.child_id,
+              child: { firstName: member.first_name, lastInitial: member.last_initial },
+              currentStage: member.skill_stage,
+              currentVersion,
+              eligible: reason === null,
+              reason,
+            }
+          }),
+      },
+    }
+  })
+
+  app.post('/v1/coach/groups/:id/actions', async req => {
+    const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
+    const groupId = stringParam((req.params as { id: string }).id, 'group id')
+    const input = parse(groupActionApplySchema, req.body)
+    const owned = await deps.db.query(
+      `SELECT 1 FROM coach_groups g
+        JOIN coach_categories c ON c.id = g.category_id
+       WHERE g.id = $1 AND c.coach_account_id = $2`,
+      [groupId, ctx.account.id],
+    )
+    if (!owned.rows.length) throw notFound('That group was not found.')
+    const now = deps.now().toISOString()
+    const auditId = newId()
+    const results: Array<{ childId: string; status: 'applied' | 'skipped' | 'conflict'; reason?: string; version?: number }> = []
+
+    await deps.db.transaction(async tx => {
+      for (const expected of input.expected) {
+        const member = await tx.query<{
+          first_name: string
+          last_initial: string
+          mode: 'rec' | 'competitive'
+        }>(
+          `SELECT cp.first_name, cp.last_initial, cp.mode
+             FROM coach_group_members gm
+             JOIN child_profiles cp ON cp.id = gm.child_id AND cp.archived_at IS NULL
+             JOIN coach_groups g ON g.id = gm.group_id
+             JOIN coach_categories c ON c.id = g.category_id
+             JOIN coach_links cl
+               ON cl.child_id = cp.id AND cl.coach_account_id = c.coach_account_id
+              AND cl.status = 'active' AND cl.revoked_at IS NULL
+            WHERE gm.group_id = $1 AND gm.child_id = $2`,
+          [groupId, expected.childId],
+        )
+        if (!member.rows[0]) {
+          results.push({ childId: expected.childId, status: 'skipped', reason: 'not_active_group_member' })
+          continue
+        }
+        if (!validProgressKeys(member.rows[0].mode).has(input.skillKey)) {
+          results.push({ childId: expected.childId, status: 'skipped', reason: 'unknown_skill' })
+          continue
+        }
+        const progress = await tx.query<{
+          stage: 'learn' | 'prac' | 'comp'
+          version: number
+          legacy: number
+        }>(
+          `SELECT stage, version, legacy FROM skill_progress
+            WHERE child_id = $1 AND skill_key = $2
+            FOR UPDATE`,
+          [expected.childId, input.skillKey],
+        )
+        const current = progress.rows[0]
+        const currentVersion = current ? Number(current.version) : null
+        if (current?.legacy) {
+          results.push({ childId: expected.childId, status: 'skipped', reason: 'legacy_progress' })
+          continue
+        }
+        if (current?.stage === 'comp') {
+          results.push({ childId: expected.childId, status: 'skipped', reason: 'signed_stage' })
+          continue
+        }
+        if (currentVersion !== expected.version) {
+          results.push({ childId: expected.childId, status: 'conflict', reason: 'version_conflict' })
+          continue
+        }
+        if (current?.stage === input.stage) {
+          results.push({ childId: expected.childId, status: 'skipped', reason: 'already_at_stage', version: Number(current.version) })
+          continue
+        }
+        const saved = current
+          ? await tx.query(
+            `UPDATE skill_progress
+                SET stage = $3, signed_by = NULL, signed_at = NULL, legacy = 0,
+                    source_mode = $4, version = version + 1, updated_at = $5
+              WHERE child_id = $1 AND skill_key = $2
+              RETURNING version`,
+            [expected.childId, input.skillKey, input.stage, member.rows[0].mode, now],
+          )
+          : await tx.query(
+            `INSERT INTO skill_progress
+              (id, child_id, skill_key, stage, signed_by, signed_at, legacy, source_mode, version, updated_at)
+             VALUES ($1, $2, $3, $4, NULL, NULL, 0, $5, 1, $6)
+             RETURNING version`,
+            [newId(), expected.childId, input.skillKey, input.stage, member.rows[0].mode, now],
+          )
+        const version = Number(saved.rows[0].version)
+        await recordProgressEvent(tx, {
+          childId: expected.childId,
+          skillKey: input.skillKey,
+          fromStage: current?.stage ?? null,
+          toStage: input.stage,
+          actorAccountId: ctx.account.id,
+          method: 'group-action',
+          now,
+        })
+        results.push({ childId: expected.childId, status: 'applied', version })
+      }
+      await tx.query(
+        `INSERT INTO group_action_audits
+          (id, group_id, actor_account_id, action_type, payload_json, results_json, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          auditId,
+          groupId,
+          ctx.account.id,
+          input.action,
+          JSON.stringify({ skillKey: input.skillKey, stage: input.stage, expected: input.expected }),
+          JSON.stringify(results),
+          now,
+        ],
+      )
+    })
+    return { auditId, results }
   })
 
   app.post('/v1/coach/categories', async (req, reply) => {

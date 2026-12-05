@@ -18,9 +18,17 @@ type InboxRow = {
   first_name: string
   last_initial: string
   link_status: string | null
+  group_name: string | null
+  group_mode: 'rec' | 'competitive' | null
+  group_coach_first_name: string | null
+  group_coach_last_initial: string | null
+  group_coach_display_code: string | null
+  invitation_redeemed_at: string | null
+  invitation_revoked_at: string | null
+  invitation_expires_at: string | null
 }
 
-const inboxView = (row: InboxRow) => ({
+const inboxView = (row: InboxRow, now: string) => ({
   id: row.id,
   type: row.type,
   childId: row.child_id,
@@ -29,8 +37,23 @@ const inboxView = (row: InboxRow) => ({
   refId: row.ref_id,
   createdAt: row.created_at,
   readAt: row.read_at,
-  // A coach request is only actionable while the link is still pending.
-  resolved: row.type === 'coach_link_requested' ? row.link_status !== 'pending' : false,
+  ...(row.group_name ? {
+    group: {
+      name: row.group_name,
+      mode: row.group_mode!,
+      coach: {
+        firstName: row.group_coach_first_name!,
+        lastInitial: row.group_coach_last_initial!,
+        displayCode: row.group_coach_display_code!,
+      },
+    },
+  } : {}),
+  // Requests and targeted group invitations are actionable only while pending.
+  resolved: row.type === 'coach_link_requested'
+    ? row.link_status !== 'pending'
+    : row.type === 'group_invitation_received'
+      ? !!row.invitation_redeemed_at || !!row.invitation_revoked_at || (!!row.invitation_expires_at && row.invitation_expires_at <= now)
+      : false,
 })
 
 export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
@@ -39,20 +62,33 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
     const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
     const recipient = ctx.childProfileId ?? ctx.account.id
     const rows = await deps.db.query<InboxRow>(
-      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status
+      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status,
+              g.name AS group_name, g.mode AS group_mode,
+              coach.first_name AS group_coach_first_name,
+              coach.last_initial AS group_coach_last_initial,
+              coach.display_code AS group_coach_display_code,
+              gi.redeemed_at AS invitation_redeemed_at,
+              gi.revoked_at AS invitation_revoked_at,
+              gi.expires_at AS invitation_expires_at
          FROM inbox_items i
          JOIN child_profiles cp ON cp.id = i.child_id
          LEFT JOIN coach_links cl
            ON i.type = 'coach_link_requested'
-          AND cl.child_id = i.child_id
-          AND cl.coach_account_id = i.ref_id
+           AND cl.child_id = i.child_id
+           AND cl.coach_account_id = i.ref_id
+         LEFT JOIN coach_group_invitations gi
+           ON i.type = 'group_invitation_received'
+          AND i.ref_type = 'group_invitation'
+          AND gi.id = i.ref_id
+         LEFT JOIN coach_groups g ON g.id = gi.group_id
+         LEFT JOIN accounts coach ON coach.id = gi.coach_account_id
         WHERE ${column} = $1
         ORDER BY i.created_at DESC
         LIMIT 100`,
       [recipient],
     )
     const unread = rows.rows.filter(row => !row.read_at).length
-    return { items: rows.rows.map(inboxView), unread }
+    return { items: rows.rows.map(row => inboxView(row, deps.now().toISOString())), unread }
   })
 
   app.post('/v1/inbox/:id/read', async req => {
@@ -83,17 +119,30 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
     const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
     const recipient = ctx.childProfileId ?? ctx.account.id
     const rows = await deps.db.query<InboxRow>(
-      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status
+      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status,
+              g.name AS group_name, g.mode AS group_mode,
+              coach.first_name AS group_coach_first_name,
+              coach.last_initial AS group_coach_last_initial,
+              coach.display_code AS group_coach_display_code,
+              gi.redeemed_at AS invitation_redeemed_at,
+              gi.revoked_at AS invitation_revoked_at,
+              gi.expires_at AS invitation_expires_at
          FROM inbox_items i
          JOIN child_profiles cp ON cp.id = i.child_id
          LEFT JOIN coach_links cl
            ON i.type = 'coach_link_requested'
-          AND cl.child_id = i.child_id
-          AND cl.coach_account_id = i.ref_id
+           AND cl.child_id = i.child_id
+           AND cl.coach_account_id = i.ref_id
+         LEFT JOIN coach_group_invitations gi
+           ON i.type = 'group_invitation_received'
+          AND i.ref_type = 'group_invitation'
+          AND gi.id = i.ref_id
+         LEFT JOIN coach_groups g ON g.id = gi.group_id
+         LEFT JOIN accounts coach ON coach.id = gi.coach_account_id
         WHERE i.id = $1 AND ${column} = $2`,
       [id, recipient],
     )
     if (!rows.rows[0]) throw new AppError(404, 'not_found', 'That notification was not found.')
-    return { item: inboxView(rows.rows[0]) }
+    return { item: inboxView(rows.rows[0], deps.now().toISOString()) }
   })
 }

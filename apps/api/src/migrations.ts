@@ -267,6 +267,39 @@ export const migrations: Migration[] = [
         ON mode_transition_snapshots (child_id, created_at)`,
     ],
   },
+  {
+    version: 8,
+    statements: [
+      `ALTER TABLE coach_group_invitations ADD COLUMN target_child_id text REFERENCES child_profiles(id) ON DELETE CASCADE`,
+      `ALTER TABLE coach_group_invitations ADD COLUMN target_guardian_account_id text REFERENCES accounts(id) ON DELETE CASCADE`,
+      `CREATE INDEX IF NOT EXISTS coach_group_invitations_target_guardian_idx
+        ON coach_group_invitations (target_guardian_account_id, created_at)`,
+      `CREATE INDEX IF NOT EXISTS coach_group_invitations_target_child_idx
+        ON coach_group_invitations (target_child_id, created_at)`,
+    ],
+  },
+  {
+    version: 9,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS coach_group_focus_skills (
+        group_id text NOT NULL REFERENCES coach_groups(id) ON DELETE CASCADE,
+        skill_key text NOT NULL,
+        created_at text NOT NULL,
+        PRIMARY KEY (group_id, skill_key)
+      )`,
+      `CREATE TABLE IF NOT EXISTS group_action_audits (
+        id text PRIMARY KEY,
+        group_id text NOT NULL REFERENCES coach_groups(id) ON DELETE CASCADE,
+        actor_account_id text NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        action_type text NOT NULL,
+        payload_json text NOT NULL,
+        results_json text NOT NULL,
+        created_at text NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS group_action_audits_group_idx
+        ON group_action_audits (group_id, created_at)`,
+    ],
+  },
 ]
 
 export async function migrate(db: Db) {
