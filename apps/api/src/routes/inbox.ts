@@ -18,11 +18,13 @@ type InboxRow = {
   first_name: string
   last_initial: string
   link_status: string | null
+  request_status: string | null
   group_name: string | null
   group_mode: 'rec' | 'competitive' | null
   group_coach_first_name: string | null
   group_coach_last_initial: string | null
   group_coach_display_code: string | null
+  group_coach_account_id: string | null
   invitation_redeemed_at: string | null
   invitation_revoked_at: string | null
   invitation_expires_at: string | null
@@ -37,11 +39,13 @@ const inboxView = (row: InboxRow, now: string) => ({
   refId: row.ref_id,
   createdAt: row.created_at,
   readAt: row.read_at,
+  ...(row.type === 'mode_upgrade_requested' && row.request_status ? { requestStatus: row.request_status } : {}),
   ...(row.group_name ? {
     group: {
       name: row.group_name,
       mode: row.group_mode!,
       coach: {
+        accountId: row.group_coach_account_id!,
         firstName: row.group_coach_first_name!,
         lastInitial: row.group_coach_last_initial!,
         displayCode: row.group_coach_display_code!,
@@ -53,7 +57,7 @@ const inboxView = (row: InboxRow, now: string) => ({
     ? row.link_status !== 'pending'
     : row.type === 'group_invitation_received'
       ? !!row.invitation_redeemed_at || !!row.invitation_revoked_at || (!!row.invitation_expires_at && row.invitation_expires_at <= now)
-      : false,
+      : row.type === 'mode_upgrade_requested' ? !row.request_status || row.request_status !== 'pending' : false,
 })
 
 export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
@@ -62,16 +66,18 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
     const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
     const recipient = ctx.childProfileId ?? ctx.account.id
     const rows = await deps.db.query<InboxRow>(
-      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status,
-              g.name AS group_name, g.mode AS group_mode,
+      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status, mr.status AS request_status,
+              g.name AS group_name, category.mode AS group_mode,
               coach.first_name AS group_coach_first_name,
               coach.last_initial AS group_coach_last_initial,
               coach.display_code AS group_coach_display_code,
+              coach.id AS group_coach_account_id,
               gi.redeemed_at AS invitation_redeemed_at,
               gi.revoked_at AS invitation_revoked_at,
               gi.expires_at AS invitation_expires_at
          FROM inbox_items i
          JOIN child_profiles cp ON cp.id = i.child_id
+         LEFT JOIN mode_upgrade_requests mr ON i.ref_type = 'mode_request' AND mr.id = i.ref_id
          LEFT JOIN coach_links cl
            ON i.type = 'coach_link_requested'
            AND cl.child_id = i.child_id
@@ -81,6 +87,7 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
           AND i.ref_type = 'group_invitation'
           AND gi.id = i.ref_id
          LEFT JOIN coach_groups g ON g.id = gi.group_id
+         LEFT JOIN coach_categories category ON category.id = g.category_id
          LEFT JOIN accounts coach ON coach.id = gi.coach_account_id
         WHERE ${column} = $1
         ORDER BY i.created_at DESC
@@ -119,8 +126,8 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
     const column = ctx.childProfileId ? 'i.child_recipient_id' : 'i.adult_recipient_id'
     const recipient = ctx.childProfileId ?? ctx.account.id
     const rows = await deps.db.query<InboxRow>(
-      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status,
-              g.name AS group_name, g.mode AS group_mode,
+      `SELECT i.*, cp.first_name, cp.last_initial, cl.status AS link_status, mr.status AS request_status,
+              g.name AS group_name, category.mode AS group_mode,
               coach.first_name AS group_coach_first_name,
               coach.last_initial AS group_coach_last_initial,
               coach.display_code AS group_coach_display_code,
@@ -129,6 +136,7 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
               gi.expires_at AS invitation_expires_at
          FROM inbox_items i
          JOIN child_profiles cp ON cp.id = i.child_id
+         LEFT JOIN mode_upgrade_requests mr ON i.ref_type = 'mode_request' AND mr.id = i.ref_id
          LEFT JOIN coach_links cl
            ON i.type = 'coach_link_requested'
            AND cl.child_id = i.child_id
@@ -138,6 +146,7 @@ export function registerInboxRoutes(app: FastifyInstance, deps: Deps) {
           AND i.ref_type = 'group_invitation'
           AND gi.id = i.ref_id
          LEFT JOIN coach_groups g ON g.id = gi.group_id
+         LEFT JOIN coach_categories category ON category.id = g.category_id
          LEFT JOIN accounts coach ON coach.id = gi.coach_account_id
         WHERE i.id = $1 AND ${column} = $2`,
       [id, recipient],

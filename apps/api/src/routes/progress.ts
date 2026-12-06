@@ -85,20 +85,29 @@ export function registerProgressRoutes(app: FastifyInstance, deps: Deps) {
     const params = req.params as { id: string; skillKey: string }
     const access = await childAccess(deps.db, ctx, stringParam(params.id, 'child id'))
     const child = access.child
+    const childCanEdit = access.viaChildSession && child.mode === 'competitive'
+    if (!childCanEdit) requireAdult(ctx)
     const skillKey = stringParam(params.skillKey, 'skill key')
     validateSkillKey(child.mode, skillKey)
     const input = parse(setStageSchema, req.body)
-    const existing = await loadProgress(deps.db, child.id, skillKey)
-    if (existing?.legacy) {
-      throw conflict('legacy_progress', 'Legacy Rec progress is read-only in Competitive mode; reassess it with a PIN.')
-    }
-    if (existing?.stage === 'comp') throw conflict('signed_stage', 'A signed stage must be changed by a parent or coach with a PIN.')
-    if (input.version !== undefined && existing && Number(existing.version) !== input.version) {
-      throw conflict('version_conflict', 'This skill changed on another device. Refresh and try again.')
-    }
     const now = deps.now().toISOString()
     let changed = true
+    let existing: ProgressRow | undefined
     await deps.db.transaction(async tx => {
+      await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [child.id])
+      const lockedChild = await loadChild(tx, child.id)
+      if (childCanEdit && lockedChild.mode !== 'competitive') {
+        throw conflict('rec_only', 'Competitive progress editing is unavailable after returning to Rec.')
+      }
+      validateSkillKey(lockedChild.mode, skillKey)
+      existing = await loadProgress(tx, child.id, skillKey)
+      if (existing?.legacy) {
+        throw conflict('legacy_progress', 'Legacy Rec progress is read-only in Competitive mode; reassess it with a PIN.')
+      }
+      if (existing?.stage === 'comp') throw conflict('signed_stage', 'A signed stage must be changed by a parent or coach with a PIN.')
+      if (input.version !== undefined && existing && Number(existing.version) !== input.version) {
+        throw conflict('version_conflict', 'This skill changed on another device. Refresh and try again.')
+      }
       if (input.stage === null) {
         const deleted = await tx.query(
           `DELETE FROM skill_progress

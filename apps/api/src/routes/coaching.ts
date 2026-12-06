@@ -9,7 +9,7 @@ import { validProgressKeys } from '@mgs/gymnastics'
 import type { ChildRow } from '../authorization'
 import { addInbox, childAccess, childView, loadChild, recordProgressEvent, requireGuardian, verifyPin } from '../authorization'
 import { requireRole, resolveSession } from '../auth'
-import { activateCompetitive, requestCompetitiveUpgrade } from '../competitive'
+import { activateCompetitive, requestCompetitiveUpgrade, withdrawCompetitiveRequest } from '../competitive'
 import { AppError, conflict, isUniqueViolation, notFound } from '../errors'
 import { parse, stringParam } from '../http'
 import { newId, token as randomToken } from '../ids'
@@ -72,7 +72,7 @@ async function findGroupInvitationForRedemption(deps: Deps, reference: string) {
 
 async function findGroupInvitationBy(deps: Deps, condition: string, values: string[]) {
   const result = await deps.db.query<GroupInvitationRow>(
-    `SELECT gi.*, g.name AS group_name, g.mode AS group_mode, c.name AS category_name,
+    `SELECT gi.*, g.name AS group_name, c.mode AS group_mode, c.name AS category_name,
             a.first_name AS coach_first_name, a.last_initial AS coach_last_initial, a.display_code AS coach_display_code
        FROM coach_group_invitations gi
        JOIN coach_groups g ON g.id = gi.group_id
@@ -114,19 +114,22 @@ async function activeLink(db: import('../db').Db, childId: string, coachId: stri
 }
 
 async function ensureRoster(deps: Deps, coachId: string) {
-  const existing = await deps.db.query(`SELECT 1 FROM coach_categories WHERE coach_account_id = $1 LIMIT 1`, [coachId])
-  if (existing.rows.length) return
-  const now = deps.now().toISOString()
-  for (const name of ['Team', 'Rec']) {
-    try {
-      await deps.db.query(
-        `INSERT INTO coach_categories (id, coach_account_id, name, is_default, created_at) VALUES ($1, $2, $3, 1, $4)`,
-        [newId(), coachId, name, now],
+  await deps.db.transaction(async tx => {
+    await tx.query(`SELECT id FROM accounts WHERE id = $1 FOR UPDATE`, [coachId])
+    const now = deps.now().toISOString()
+    for (const [label, mode] of [['Competitive', 'competitive'], ['Rec', 'rec']]) {
+      if ((await tx.query(`SELECT 1 FROM coach_categories WHERE coach_account_id = $1 AND is_default = 1 AND mode = $2`, [coachId, mode])).rows.length) continue
+      let name = label
+      let suffix = 1
+      while ((await tx.query(`SELECT 1 FROM coach_categories WHERE coach_account_id = $1 AND name = $2`, [coachId, name])).rows.length) {
+        name = `${label} groups ${suffix++}`
+      }
+      await tx.query(
+        `INSERT INTO coach_categories (id, coach_account_id, name, mode, is_default, created_at) VALUES ($1, $2, $3, $4, 1, $5)`,
+        [newId(), coachId, name, mode, now],
       )
-    } catch (error) {
-      if (!isUniqueViolation(error)) throw error
     }
-  }
+  })
 }
 
 export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
@@ -255,7 +258,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     })
     const groupId = input.groupId
     const group = await deps.db.query<{ id: string; name: string; mode: 'rec' | 'competitive'; category_name: string }>(
-      `SELECT g.id, g.name, g.mode, c.name AS category_name
+      `SELECT g.id, g.name, c.mode, c.name AS category_name
          FROM coach_groups g
          JOIN coach_categories c ON c.id = g.category_id
         WHERE g.id = $1 AND c.coach_account_id = $2`,
@@ -443,7 +446,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
       id: string; group_id: string; group_name: string; group_mode: 'rec' | 'competitive'; category_name: string;
       created_at: string; expires_at: string; redeemed_at: string | null; revoked_at: string | null
     }>(
-      `SELECT gi.id, gi.group_id, g.name AS group_name, g.mode AS group_mode, c.name AS category_name,
+      `SELECT gi.id, gi.group_id, g.name AS group_name, c.mode AS group_mode, c.name AS category_name,
               gi.created_at, gi.expires_at, gi.redeemed_at, gi.revoked_at
          FROM coach_group_invitations gi
          JOIN coach_groups g ON g.id = gi.group_id
@@ -539,18 +542,23 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     requireGuardian(access)
     const coachId = stringParam(params.accountId, 'coach id')
     const now = deps.now().toISOString()
-    const updated = await deps.db.query(
-      `UPDATE coach_links SET status = 'revoked', revoked_at = $3 WHERE child_id = $1 AND coach_account_id = $2 AND status <> 'revoked'`,
-      [access.child.id, coachId, now],
-    )
-    if (!updated.rowCount) throw notFound('That coach link was not found.')
-    await addInbox(deps.db, {
-      adultRecipientId: coachId,
-      childId: access.child.id,
-      type: 'coach_link_revoked',
-      refType: 'coach_link',
-      refId: access.child.id,
-      now,
+    await deps.db.transaction(async tx => {
+      await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [access.child.id])
+      const updated = await tx.query(
+        `UPDATE coach_links SET status = 'revoked', revoked_at = $3
+          WHERE child_id = $1 AND coach_account_id = $2 AND status <> 'revoked'`,
+        [access.child.id, coachId, now],
+      )
+      if (!updated.rowCount) throw notFound('That coach link was not found.')
+      await withdrawCompetitiveRequest(tx, access.child.id, coachId, now)
+      await addInbox(tx, {
+        adultRecipientId: coachId,
+        childId: access.child.id,
+        type: 'coach_link_revoked',
+        refType: 'coach_link',
+        refId: access.child.id,
+        now,
+      })
     })
     return { status: 'revoked' }
   })
@@ -587,23 +595,28 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     const childId = stringParam((req.params as { childId: string }).childId, 'child id')
     const now = deps.now().toISOString()
-    const updated = await deps.db.query(
-      `UPDATE coach_links SET status = 'revoked', revoked_at = $3 WHERE child_id = $1 AND coach_account_id = $2 AND status <> 'revoked'`,
-      [childId, ctx.account.id, now],
-    )
-    if (!updated.rowCount) throw notFound('That linked child was not found.')
+    await deps.db.transaction(async tx => {
+      await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [childId])
+      const updated = await tx.query(
+        `UPDATE coach_links SET status = 'revoked', revoked_at = $3
+          WHERE child_id = $1 AND coach_account_id = $2 AND status <> 'revoked'`,
+        [childId, ctx.account.id, now],
+      )
+      if (!updated.rowCount) throw notFound('That linked child was not found.')
+      await withdrawCompetitiveRequest(tx, childId, ctx.account.id, now)
+    })
     return { status: 'revoked' }
   })
 
   app.get('/v1/coach/roster', async req => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     await ensureRoster(deps, ctx.account.id)
-    const categories = await deps.db.query<{ id: string; name: string; is_default: number }>(
-      `SELECT id, name, is_default FROM coach_categories WHERE coach_account_id = $1 ORDER BY is_default DESC, name`,
+    const categories = await deps.db.query<{ id: string; name: string; mode: 'rec' | 'competitive'; is_default: number }>(
+      `SELECT id, name, mode, is_default FROM coach_categories WHERE coach_account_id = $1 ORDER BY is_default DESC, name`,
       [ctx.account.id],
     )
     const groups = await deps.db.query<{ id: string; category_id: string; name: string; mode: 'rec' | 'competitive' }>(
-      `SELECT g.id, g.category_id, g.name, g.mode FROM coach_groups g
+      `SELECT g.id, g.category_id, g.name, c.mode FROM coach_groups g
          JOIN coach_categories c ON c.id = g.category_id
         WHERE c.coach_account_id = $1 ORDER BY g.name`,
       [ctx.account.id],
@@ -636,6 +649,7 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
       categories: categories.rows.map(category => ({
         id: category.id,
         name: category.name,
+        mode: category.mode,
         isDefault: Number(category.is_default) === 1,
         groups: groups.rows.filter(group => group.category_id === category.id).map(group => ({
           id: group.id,
@@ -666,7 +680,10 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     )
     if (!owned.rows.length) throw notFound('That group was not found.')
     const input = parse(groupFocusSkillSchema, req.body)
-    if (!validProgressKeys('rec').has(input.skillKey)) {
+    const groupMode = await deps.db.query<{ mode: 'rec' | 'competitive' }>(
+      `SELECT c.mode FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE g.id = $1`, [groupId],
+    )
+    if (!validProgressKeys(groupMode.rows[0].mode).has(input.skillKey)) {
       throw new AppError(422, 'unknown_skill', 'That skill is not available as a group focus.')
     }
     await deps.db.query(
@@ -775,7 +792,8 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const results: Array<{ childId: string; status: 'applied' | 'skipped' | 'conflict'; reason?: string; version?: number }> = []
 
     await deps.db.transaction(async tx => {
-      for (const expected of input.expected) {
+      for (const expected of [...input.expected].sort((a, b) => a.childId.localeCompare(b.childId))) {
+        await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [expected.childId])
         const member = await tx.query<{
           first_name: string
           last_initial: string
@@ -882,34 +900,43 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     const id = newId()
     try {
       await deps.db.query(
-        `INSERT INTO coach_categories (id, coach_account_id, name, is_default, created_at) VALUES ($1, $2, $3, 0, $4)`,
-        [id, ctx.account.id, input.name, deps.now().toISOString()],
+        `INSERT INTO coach_categories (id, coach_account_id, name, mode, is_default, created_at) VALUES ($1, $2, $3, $4, 0, $5)`,
+        [id, ctx.account.id, input.name, input.mode, deps.now().toISOString()],
       )
     } catch (error) {
       if (isUniqueViolation(error)) throw conflict('category_exists', 'That category already exists.')
       throw error
     }
     reply.status(201)
-    return { category: { id, name: input.name, isDefault: false, groups: [] } }
+    return { category: { id, name: input.name, mode: input.mode, isDefault: false, groups: [] } }
   })
 
   app.patch('/v1/coach/categories/:id', async req => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     const id = stringParam((req.params as { id: string }).id, 'category id')
     const input = parse(coachCategoryUpdateSchema, req.body)
-    const category = await deps.db.query<{ is_default: number }>(
-      `SELECT is_default FROM coach_categories WHERE id = $1 AND coach_account_id = $2`,
+    const category = await deps.db.query<{ is_default: number; mode: string }>(
+      `SELECT is_default, mode FROM coach_categories WHERE id = $1 AND coach_account_id = $2`,
       [id, ctx.account.id],
     )
     if (!category.rows[0]) throw notFound('That category was not found.')
     if (Number(category.rows[0].is_default) === 1) throw conflict('default_category', 'Default categories cannot be renamed.')
+    let mode = input.mode ?? category.rows[0].mode
     try {
-      await deps.db.query(`UPDATE coach_categories SET name = $3 WHERE id = $1 AND coach_account_id = $2`, [id, ctx.account.id, input.name])
+      await deps.db.transaction(async tx => {
+        const current = await tx.query<{ mode: string }>(`SELECT mode FROM coach_categories WHERE id = $1 FOR UPDATE`, [id])
+        if (!current.rows[0]) throw notFound('That category was not found.')
+        mode = input.mode ?? current.rows[0].mode
+        if (mode !== current.rows[0].mode && (await tx.query(`SELECT 1 FROM coach_groups WHERE category_id = $1`, [id])).rows.length) {
+          throw conflict('category_not_empty', 'Only an empty category can change program type.')
+        }
+        await tx.query(`UPDATE coach_categories SET name = $3, mode = $4 WHERE id = $1 AND coach_account_id = $2`, [id, ctx.account.id, input.name, mode])
+      })
     } catch (error) {
       if (isUniqueViolation(error)) throw conflict('category_exists', 'That category already exists.')
       throw error
     }
-    return { category: { id, name: input.name, isDefault: false, groups: [] } }
+    return { category: { id, name: input.name, mode, isDefault: false, groups: [] } }
   })
 
   app.delete('/v1/coach/categories/:id', async req => {
@@ -921,62 +948,80 @@ export function registerCoachingRoutes(app: FastifyInstance, deps: Deps) {
     )
     if (!category.rows[0]) throw notFound('That category was not found.')
     if (Number(category.rows[0].is_default) === 1) throw conflict('default_category', 'Default categories cannot be removed.')
-    const groups = await deps.db.query(`SELECT 1 FROM coach_groups WHERE category_id = $1 LIMIT 1`, [id])
-    if (groups.rows.length) throw conflict('category_not_empty', 'Move or delete the groups in this category first.')
-    const deleted = await deps.db.query(
-      `DELETE FROM coach_categories WHERE id = $1 AND coach_account_id = $2 AND is_default = 0`,
-      [id, ctx.account.id],
-    )
-    if (!deleted.rowCount) throw notFound('That category was not found or cannot be removed.')
+    await deps.db.transaction(async tx => {
+      await tx.query(`SELECT id FROM coach_categories WHERE id = $1 FOR UPDATE`, [id])
+      const groups = await tx.query(`SELECT 1 FROM coach_groups WHERE category_id = $1 LIMIT 1`, [id])
+      if (groups.rows.length) throw conflict('category_not_empty', 'Move or delete the groups in this category first.')
+      const deleted = await tx.query(
+        `DELETE FROM coach_categories WHERE id = $1 AND coach_account_id = $2 AND is_default = 0`,
+        [id, ctx.account.id],
+      )
+      if (!deleted.rowCount) throw notFound('That category was not found or cannot be removed.')
+    })
     return { deleted: true }
   })
 
   app.post('/v1/coach/categories/:id/groups', async (req, reply) => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     const categoryId = stringParam((req.params as { id: string }).id, 'category id')
-    const owned = await deps.db.query(`SELECT 1 FROM coach_categories WHERE id = $1 AND coach_account_id = $2`, [categoryId, ctx.account.id])
-    if (!owned.rows.length) throw notFound('That category was not found.')
     const input = parse(coachGroupSchema, req.body)
     const id = newId()
+    let mode = ''
     try {
-      await deps.db.query(
-        `INSERT INTO coach_groups (id, category_id, name, mode, created_at) VALUES ($1, $2, $3, $4, $5)`,
-        [id, categoryId, input.name, input.mode, deps.now().toISOString()],
-      )
+      await deps.db.transaction(async tx => {
+        const owned = await tx.query<{ mode: string }>(`SELECT mode FROM coach_categories WHERE id = $1 AND coach_account_id = $2 FOR UPDATE`, [categoryId, ctx.account.id])
+        if (!owned.rows.length) throw notFound('That category was not found.')
+        mode = owned.rows[0].mode
+        if (input.mode && input.mode !== mode) throw conflict('category_mode_mismatch', 'The group inherits its category’s program type.')
+        await tx.query(
+          `INSERT INTO coach_groups (id, category_id, name, created_at) VALUES ($1, $2, $3, $4)`,
+          [id, categoryId, input.name, deps.now().toISOString()],
+        )
+      })
     } catch (error) {
       if (isUniqueViolation(error)) throw conflict('group_exists', 'That group already exists in this category.')
       throw error
     }
     reply.status(201)
-    return { group: { id, name: input.name, mode: input.mode, children: [] } }
+    return { group: { id, name: input.name, mode, children: [] } }
   })
 
   app.patch('/v1/coach/groups/:id', async req => {
     const ctx = requireRole(await resolveSession(deps.db, req, deps.now()), 'coach')
     const id = stringParam((req.params as { id: string }).id, 'group id')
     const input = parse(coachGroupUpdateSchema, req.body)
-    const owned = await deps.db.query<{ category_id: string }>(
-      `SELECT g.category_id FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE g.id = $1 AND c.coach_account_id = $2`,
+    const owned = await deps.db.query<{ category_id: string; mode: string }>(
+      `SELECT g.category_id, c.mode FROM coach_groups g JOIN coach_categories c ON c.id = g.category_id WHERE g.id = $1 AND c.coach_account_id = $2`,
       [id, ctx.account.id],
     )
     if (!owned.rows.length) throw notFound('That group was not found.')
     const categoryId = input.categoryId ?? owned.rows[0].category_id
-    const category = await deps.db.query(
-      `SELECT 1 FROM coach_categories WHERE id = $1 AND coach_account_id = $2`,
+    const category = await deps.db.query<{ mode: string }>(
+      `SELECT mode FROM coach_categories WHERE id = $1 AND coach_account_id = $2`,
       [categoryId, ctx.account.id],
     )
     if (!category.rows.length) throw notFound('That category was not found.')
+    if (category.rows[0].mode !== owned.rows[0].mode || (input.mode && input.mode !== category.rows[0].mode)) {
+      throw conflict('category_mode_mismatch', 'Move this group to a category with the same program type.')
+    }
     try {
-      await deps.db.query(
-        `UPDATE coach_groups SET name = $3, mode = $4, category_id = $5
-          WHERE id = $1 AND category_id IN (SELECT id FROM coach_categories WHERE coach_account_id = $2)`,
-        [id, ctx.account.id, input.name, input.mode, categoryId],
-      )
+      await deps.db.transaction(async tx => {
+        const current = await tx.query<{ mode: string }>(
+          `SELECT mode FROM coach_categories WHERE id = $1 AND coach_account_id = $2 FOR UPDATE`, [categoryId, ctx.account.id],
+        )
+        if (!current.rows[0]) throw notFound('That category was not found.')
+        if (current.rows[0].mode !== owned.rows[0].mode) throw conflict('category_mode_mismatch', 'The target category changed. Refresh and try again.')
+        await tx.query(
+          `UPDATE coach_groups SET name = $3, category_id = $4
+            WHERE id = $1 AND category_id IN (SELECT id FROM coach_categories WHERE coach_account_id = $2)`,
+          [id, ctx.account.id, input.name, categoryId],
+        )
+      })
     } catch (error) {
       if (isUniqueViolation(error)) throw conflict('group_exists', 'That group already exists in this category.')
       throw error
     }
-    return { group: { id, name: input.name, mode: input.mode, categoryId } }
+    return { group: { id, name: input.name, mode: category.rows[0].mode, categoryId } }
   })
 
   app.delete('/v1/coach/groups/:id', async req => {

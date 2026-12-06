@@ -127,18 +127,22 @@ export const coachDescriptionSchema = z.object({
 
 export const coachCategorySchema = z.object({
   name: z.string().trim().min(1).max(60),
+  mode: programModeSchema.default('rec'),
 })
 
-export const coachCategoryUpdateSchema = coachCategorySchema
+export const coachCategoryUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  mode: programModeSchema.optional(),
+})
 
 export const coachGroupSchema = z.object({
   name: z.string().trim().min(1).max(60),
-  mode: z.enum(['rec', 'competitive']).default('rec'),
+  mode: programModeSchema.optional(),
 })
 
 export const coachGroupUpdateSchema = z.object({
   name: z.string().trim().min(1).max(60),
-  mode: z.enum(['rec', 'competitive']),
+  mode: programModeSchema.optional(),
   categoryId: uuidSchema.optional(),
 })
 
@@ -173,7 +177,7 @@ export const groupActionApplySchema = z.object({
   expected: z.array(z.object({
     childId: uuidSchema,
     version: z.number().int().nonnegative().nullable(),
-  })).min(1).max(200),
+  })).min(1).max(200).refine(items => new Set(items.map(item => item.childId)).size === items.length, 'Choose each gymnast once.'),
 })
 
 export const redeemGroupInvitationSchema = z.object({
@@ -186,6 +190,7 @@ export const upgradeModeSchema = z.object({})
 
 export const approveModeSchema = z.object({
   pin: pinSchema,
+  requestId: uuidSchema,
 })
 
 export const downgradeModeSchema = z.object({
@@ -194,6 +199,53 @@ export const downgradeModeSchema = z.object({
 })
 
 export const childSessionSchema = z.object({})
+
+export const practiceInputSchema = z.object({
+  practiceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+    const date = new Date(`${value}T12:00:00.000Z`)
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  }, 'Choose a valid practice date.'),
+  skillKeys: z.array(skillKeySchema).min(1).max(100).refine(keys => new Set(keys).size === keys.length, 'Choose each skill once.'),
+})
+export const practiceCreateSchema = practiceInputSchema.extend({ submissionId: uuidSchema })
+export const groupPracticeCreateSchema = practiceCreateSchema.extend({
+  childIds: z.array(uuidSchema).min(1).max(200).refine(ids => new Set(ids).size === ids.length, 'Choose each gymnast once.'),
+})
+export type PracticeInput = z.infer<typeof practiceInputSchema>
+export type PracticeSession = {
+  id: string
+  practiceDate: string
+  recordedAt: string
+  recorderRole: 'child' | 'guardian' | 'coach'
+  groupName: string | null
+  skills: Array<{ skillKey: string; curriculumKey: string }>
+}
+export type PracticeResult = { childId: string; status: 'recorded' | 'skipped'; reason?: string }
+export type GroupPracticePreview = {
+  members: Array<{ childId: string; firstName: string; lastInitial: string; eligible: boolean; reason: string | null }>
+}
+export type ChildActivityTarget =
+  | { kind: 'skill' | 'note'; skillKey: string; curriculumKey: string }
+  | { kind: 'practice'; sessionId: string }
+  | { kind: 'profile' }
+export type SkillActivity = {
+  id: string
+  type: string
+  occurredAt: string
+  skillKey: string | null
+  target: ChildActivityTarget | null
+  readAt: string | null
+}
+export type MySkill = {
+  skillKey: string
+  curriculumKey: string
+  eventId: string
+  updatedAt: string
+  hasNote: boolean
+  stageChanged: boolean
+  lastPracticeDate: string | null
+  focusGroups: string[]
+}
 
 export type ChildDashboardResponse = {
   child: {
@@ -273,6 +325,7 @@ export type ChildDashboardResponse = {
     sourceMode: 'rec' | 'competitive' | null
   }>
   milestoneRuleVersion: string
+  mySkills: MySkill[]
 }
 
 export const importLegacySchema = z.object({

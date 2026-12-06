@@ -8,6 +8,7 @@ import { registerDashboardRoutes } from './routes/dashboard'
 import { registerFeedbackRoutes } from './routes/feedback'
 import { registerInboxRoutes } from './routes/inbox'
 import { registerProgressRoutes } from './routes/progress'
+import { registerPracticeRoutes } from './routes/practice'
 
 export function buildApp(deps: Deps) {
   const app = Fastify({
@@ -58,6 +59,7 @@ export function buildApp(deps: Deps) {
   registerDashboardRoutes(app, deps)
   registerCoachingRoutes(app, deps)
   registerProgressRoutes(app, deps)
+  registerPracticeRoutes(app, deps)
   registerFeedbackRoutes(app, deps)
   registerInboxRoutes(app, deps)
 

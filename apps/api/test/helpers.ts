@@ -84,3 +84,8 @@ export async function createChild(
     },
   })
 }
+
+export async function pendingRequestId(call: Awaited<ReturnType<typeof harness>>['call'], token: string, childId: string) {
+  const result = await call('GET', `/v1/children/${childId}/mode-upgrade`, { token })
+  return result.body.request.id as string
+}

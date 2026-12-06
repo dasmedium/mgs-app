@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Pool } from 'pg'
 import { recSkills } from '@mgs/gymnastics'
+import { randomUUID } from 'node:crypto'
 import { buildApp } from '../src/app'
 import { loadConfig } from '../src/config'
 import { createDb } from '../src/db'
@@ -69,6 +70,8 @@ function testRunTag() {
 
 async function cleanup(pool: Pool, tag: string) {
   const pattern = `pgtest${tag}%`
+  await pool.query(`DELETE FROM practice_session_events WHERE actor_account_id IN (SELECT id FROM accounts WHERE username LIKE $1)`, [pattern])
+  await pool.query(`DELETE FROM practice_sessions WHERE recorder_account_id IN (SELECT id FROM accounts WHERE username LIKE $1)`, [pattern])
   await pool.query(
     `DELETE FROM child_profiles
       WHERE owner_account_id IN (SELECT id FROM accounts WHERE username LIKE $1)`,
@@ -138,7 +141,7 @@ test('PostgreSQL never lets a concurrent unsigned update erase a sign-off', { sk
       token: childSession.body.token,
       body: { stage: 'learn' },
     })
-    assert.equal(initial.status, 200)
+    assert.equal(initial.status, 403)
     const unlocked = await call('POST', '/v1/auth/adult-unlock', {
       token: childSession.body.token,
       body: { pin: '1234' },
@@ -153,6 +156,12 @@ test('PostgreSQL never lets a concurrent unsigned update erase a sign-off', { sk
     assert.equal(secondAdult.status, 200)
     const freshChildSession = await call('POST', `/v1/children/${childId}/session`, { token: secondAdult.body.token })
     assert.equal(freshChildSession.status, 201)
+    const editor = await call('POST', '/v1/auth/sign-in', {
+      body: { email: parent.email, password: 'correct-horse-battery' },
+    })
+    assert.equal((await call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
+      token: editor.body.token, body: { stage: 'learn' },
+    })).status, 200)
 
     const results = await Promise.all([
       call('POST', `/v1/children/${childId}/skills/${skillKey}/sign`, {
@@ -160,7 +169,7 @@ test('PostgreSQL never lets a concurrent unsigned update erase a sign-off', { sk
         body: { pin: '1234' },
       }),
       call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
-        token: freshChildSession.body.token,
+        token: editor.body.token,
         body: { stage: 'prac' },
       }),
     ])
@@ -174,6 +183,88 @@ test('PostgreSQL never lets a concurrent unsigned update erase a sign-off', { sk
   } finally {
     await app.close()
     await cleanup(pool, runTag)
+    await pool.end()
+  }
+})
+
+test('PostgreSQL serializes activation withdrawal against approval and duplicate practice submissions', { skip: !databaseUrl }, async () => {
+  const { app, pool, call } = await postgresHarness()
+  const tag = testRunTag()
+  try {
+    const parent = await register(call, { role: 'parent', pin: '1234', tag })
+    const created = await call('POST', '/v1/children', { token: parent.token, body: {
+      firstName: 'Race', lastInitial: 'T', dob: '2016-05-05', division: 'boys', avatarKey: 'star',
+    } })
+    const childId = created.body.child.id
+    const requested = await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+    const requestId = requested.body.request.id
+    const decisions = await Promise.all([
+      call('DELETE', `/v1/children/${childId}/mode-upgrade/${requestId}`, { token: parent.token }),
+      call('POST', `/v1/children/${childId}/mode-upgrade/approve`, { token: parent.token, body: { pin: '1234', requestId } }),
+    ])
+    assert.deepEqual(decisions.map(item => item.status).sort(), [200, 409])
+    const state = await call('GET', `/v1/children/${childId}`, { token: parent.token })
+    if (state.body.child.mode === 'rec') {
+      const replacement = await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+      assert.equal((await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+        token: parent.token, body: { pin: '1234', requestId: replacement.body.request.id },
+      })).status, 200)
+    }
+    const body = { submissionId: randomUUID(), practiceDate: '2026-11-28', skillKeys: [recSkills[0].id] }
+    const logs = await Promise.all([
+      call('POST', `/v1/children/${childId}/practice-sessions`, { token: parent.token, body }),
+      call('POST', `/v1/children/${childId}/practice-sessions`, { token: parent.token, body }),
+    ])
+    assert.deepEqual(logs.map(item => item.status), [201, 201])
+    assert.equal(logs[0].body.sessionId, logs[1].body.sessionId)
+    assert.equal((await call('GET', `/v1/children/${childId}/practice-sessions`, { token: parent.token })).body.sessions.length, 1)
+  } finally {
+    await app.close()
+    await cleanup(pool, tag)
+    await pool.end()
+  }
+})
+
+test('PostgreSQL group practice rechecks a membership removed after preview', { skip: !databaseUrl }, async () => {
+  const { app, pool, call } = await postgresHarness()
+  const tag = testRunTag()
+  const remover = await pool.connect()
+  try {
+    const parent = await register(call, { role: 'parent', pin: '1234', tag })
+    const coach = await register(call, { role: 'coach', tag })
+    const created = await call('POST', '/v1/children', { token: parent.token, body: {
+      firstName: 'Practice', lastInitial: 'T', dob: '2016-05-05', division: 'boys', avatarKey: 'star',
+    } })
+    const childId = created.body.child.id
+    const requested = await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+    assert.equal((await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+      token: parent.token, body: { pin: '1234', requestId: requested.body.request.id },
+    })).status, 200)
+    const invitation = await call('POST', `/v1/children/${childId}/invitations`, { token: parent.token, body: { targetEmail: coach.email } })
+    await call('POST', `/v1/invitations/${invitation.body.invitation.token}/redeem`, { token: coach.token })
+    const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
+    const category = roster.body.categories.find((item: { mode: string }) => item.mode === 'competitive')
+    const group = await call('POST', `/v1/coach/categories/${category.id}/groups`, { token: coach.token, body: { name: 'Race group' } })
+    const groupId = group.body.group.id
+    await call('POST', `/v1/coach/groups/${groupId}/children`, { token: coach.token, body: { childId } })
+    const input = { practiceDate: '2026-11-28', skillKeys: [recSkills[0].id] }
+    const preview = await call('POST', `/v1/coach/groups/${groupId}/practice-sessions/preview`, { token: coach.token, body: input })
+    assert.equal(preview.body.preview.members[0].eligible, true)
+    await remover.query('BEGIN')
+    await remover.query(`DELETE FROM coach_group_members WHERE group_id = $1 AND child_id = $2`, [groupId, childId])
+    const submission = call('POST', `/v1/coach/groups/${groupId}/practice-sessions`, {
+      token: coach.token, body: { ...input, childIds: [childId], submissionId: randomUUID() },
+    })
+    await remover.query('COMMIT')
+    const saved = await submission
+    assert.equal(saved.status, 201)
+    assert.deepEqual(saved.body.results, [{ childId, status: 'skipped', reason: 'not_active_group_member' }])
+    assert.equal((await call('GET', `/v1/children/${childId}/practice-sessions`, { token: parent.token })).body.sessions.length, 0)
+  } finally {
+    await remover.query('ROLLBACK')
+    remover.release()
+    await app.close()
+    await cleanup(pool, tag)
     await pool.end()
   }
 })

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { recSkills } from '@mgs/gymnastics'
-import { createChild, harness, registerAdult } from './helpers'
+import { createChild, harness, registerAdult, pendingRequestId } from './helpers'
 
 async function setupGroup() {
   const context = await harness()
@@ -11,7 +11,7 @@ async function setupGroup() {
   const childId = child.body.child.id as string
   const roster = await context.call('GET', '/v1/coach/roster', { token: coach.token })
   assert.equal(roster.status, 200)
-  const categoryId = roster.body.categories[0].id as string
+  const categoryId = roster.body.categories.find((category: any) => category.mode === 'rec').id as string
   const group = await context.call('POST', `/v1/coach/categories/${categoryId}/groups`, {
     token: coach.token,
     body: { name: 'Tuesday Squad' },
@@ -345,7 +345,7 @@ test('only a guardian can approve Competitive mode for a linked gymnast', async 
 
   const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,
-    body: { pin: '1234' },
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
   })
   assert.equal(approved.status, 200)
   assert.equal(approved.body.child.mode, 'competitive')
@@ -397,24 +397,28 @@ test('a Rec group rejects Competitive approval without consuming the invitation'
   assert.equal(children.body.children.find((child: { id: string }) => child.id === childId).mode, 'rec')
 })
 
-test('a coach can rename, retype, and delete a group', async () => {
+test('a coach can rename and delete a group but cannot override its category type', async () => {
   const { call, db, coach, groupId } = await setupGroup()
-  const updated = await call('PATCH', `/v1/coach/groups/${groupId}`, {
+  const rejected = await call('PATCH', `/v1/coach/groups/${groupId}`, {
     token: coach.token,
     body: { name: 'Renamed Squad', mode: 'competitive' },
   })
+  assert.equal(rejected.status, 409)
+  const updated = await call('PATCH', `/v1/coach/groups/${groupId}`, {
+    token: coach.token, body: { name: 'Renamed Squad' },
+  })
   assert.equal(updated.status, 200)
   assert.equal(updated.body.group.name, 'Renamed Squad')
-  assert.equal(updated.body.group.mode, 'competitive')
+  assert.equal(updated.body.group.mode, 'rec')
   const roster = await call('GET', '/v1/coach/roster', { token: coach.token })
   const group = roster.body.categories
     .flatMap((category: { groups: Array<{ id: string; name: string; mode: string }> }) => category.groups)
     .find((entry: { id: string }) => entry.id === groupId)
   assert.equal(group.name, 'Renamed Squad')
-  assert.equal(group.mode, 'competitive')
+  assert.equal(group.mode, 'rec')
 
   // The database constraint catches writes that bypass API validation.
-  await assert.rejects(() => db.query(`UPDATE coach_groups SET mode = 'invalid' WHERE id = $1`, [groupId]))
+  await assert.rejects(() => db.query(`UPDATE coach_categories SET mode = 'invalid' WHERE id = $1`, [group.categoryId]))
 
   const deleted = await call('DELETE', `/v1/coach/groups/${groupId}`, { token: coach.token })
   assert.equal(deleted.status, 200)
@@ -449,9 +453,23 @@ test('a coach can manage categories and move groups safely', async () => {
   const notEmpty = await call('DELETE', `/v1/coach/categories/${categoryId}`, { token: coach.token })
   assert.equal(notEmpty.status, 409)
   assert.equal(notEmpty.body.error.code, 'category_not_empty')
+  const retype = await call('PATCH', `/v1/coach/categories/${categoryId}`, {
+    token: coach.token, body: { name: 'Summer Teams', mode: 'competitive' },
+  })
+  assert.equal(retype.status, 409)
+  const competitiveCategory = (await call('GET', '/v1/coach/roster', { token: coach.token })).body.categories.find((item: any) => item.mode === 'competitive')
+  const crossType = await call('PATCH', `/v1/coach/groups/${groupId}`, {
+    token: coach.token, body: { name: 'Tuesday Squad', categoryId: competitiveCategory.id },
+  })
+  assert.equal(crossType.status, 409)
 
   const deletedGroup = await call('DELETE', `/v1/coach/groups/${groupId}`, { token: coach.token })
   assert.equal(deletedGroup.status, 200)
+  const emptyRetype = await call('PATCH', `/v1/coach/categories/${categoryId}`, {
+    token: coach.token, body: { name: 'Summer Teams', mode: 'competitive' },
+  })
+  assert.equal(emptyRetype.status, 200)
+  assert.equal(emptyRetype.body.category.mode, 'competitive')
   const deletedCategory = await call('DELETE', `/v1/coach/categories/${categoryId}`, { token: coach.token })
   assert.equal(deletedCategory.status, 200)
 

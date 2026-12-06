@@ -6,8 +6,8 @@ import {
   childAccess, childView, loadChild, requireAdultAccess, requireGuardian, verifyPin,
 } from '../authorization'
 import { clearSessionCookie, createSession, requireRole, resolveSession, revokeSession } from '../auth'
-import { activateCompetitive, downgradeCompetitive, requestCompetitiveUpgrade } from '../competitive'
-import { AppError, conflict } from '../errors'
+import { activateCompetitive, downgradeCompetitive, requestCompetitiveUpgrade, withdrawCompetitiveRequest } from '../competitive'
+import { AppError, conflict, forbidden, notFound } from '../errors'
 import { parse, stringParam } from '../http'
 import { displayCode, newId } from '../ids'
 
@@ -54,6 +54,12 @@ export function registerChildrenRoutes(app: FastifyInstance, deps: import('../au
         ],
       )
       await tx.query(`INSERT INTO guardian_links (child_id, account_id, created_at) VALUES ($1, $2, $3)`, [id, ctx.account.id, now])
+      if (input.mode === 'competitive') {
+        await tx.query(
+          `INSERT INTO mode_upgrade_requests (id, child_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'pending', $4)`,
+          [newId(), id, ctx.account.id, now],
+        )
+      }
       await tx.query(
         `INSERT INTO profile_events (id, child_id, type, actor_account_id, detail, occurred_at) VALUES ($1, $2, $3, $4, $5, $6)`,
         [newId(), id, 'profile_created', ctx.account.id, JSON.stringify({ mode: 'rec', pendingMode: input.mode === 'competitive' ? 'competitive' : null }), now],
@@ -112,13 +118,52 @@ export function registerChildrenRoutes(app: FastifyInstance, deps: import('../au
     const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
     const child = access.child
     if (child.mode === 'competitive' && !child.pending_mode) throw conflict('already_competitive', 'This profile is already Competitive.')
-    if (child.pending_mode === 'competitive') return { child: childView(access, ctx) }
 
     const now = deps.now().toISOString()
     await deps.db.transaction(async tx => {
       await requestCompetitiveUpgrade(tx, deps, ctx, child, now)
     })
-    return { child: childView(await childAccess(deps.db, ctx, child.id), ctx) }
+    return { child: childView(await childAccess(deps.db, ctx, child.id), ctx), request: await currentRequest(child.id, ctx.account.id) }
+  })
+
+  async function currentRequest(childId: string, accountId: string) {
+    const result = await deps.db.query<{ id: string; requested_by: string | null; created_at: string; version: number }>(
+      `SELECT id, requested_by, created_at, version FROM mode_upgrade_requests WHERE child_id = $1 AND status = 'pending'`, [childId],
+    )
+    const row = result.rows[0]
+    return row ? { id: row.id, createdAt: row.created_at, version: Number(row.version), canWithdraw: row.requested_by === accountId } : null
+  }
+
+  app.get('/v1/children/:id/mode-upgrade', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    requireAdultAccess(ctx)
+    const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
+    return { request: await currentRequest(access.child.id, ctx.account.id) }
+  })
+
+  app.delete('/v1/children/:id/mode-upgrade/:requestId', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    requireAdultAccess(ctx)
+    const params = req.params as { id: string; requestId: string }
+    const childId = stringParam(params.id, 'child id')
+    await deps.db.transaction(async tx => {
+      await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [childId])
+      const result = await tx.query<{ requested_by: string | null; status: string }>(
+        `SELECT requested_by, status FROM mode_upgrade_requests WHERE id = $1 AND child_id = $2`, [params.requestId, childId],
+      )
+      const request = result.rows[0]
+      if (!request) throw notFound('That request was not found.')
+      if (request.requested_by !== ctx.account.id) {
+        await childAccess(tx, ctx, childId)
+        throw forbidden('Only the person who sent this request can withdraw it.')
+      }
+      if (request.status !== 'pending') throw conflict('request_decided', 'That request has already been decided. Refresh the profile.')
+      const now = deps.now().toISOString()
+      if (!await withdrawCompetitiveRequest(tx, childId, ctx.account.id, now)) {
+        throw conflict('request_decided', 'That request is no longer pending. Refresh the profile.')
+      }
+    })
+    return { status: 'withdrawn' }
   })
 
   app.post('/v1/children/:id/mode-upgrade/approve', async req => {
@@ -129,12 +174,14 @@ export function registerChildrenRoutes(app: FastifyInstance, deps: import('../au
     const child = access.child
     if (child.mode === 'competitive') throw conflict('already_competitive', 'This profile is already Competitive.')
     if (child.pending_mode !== 'competitive') throw conflict('upgrade_not_requested', 'Request Competitive mode before approving it.')
-    parse(approveModeSchema, req.body)
-    const pin = (req.body as { pin: string }).pin
-    await verifyPin(deps, ctx.account.id, pin)
+    const input = parse(approveModeSchema, req.body)
+    await verifyPin(deps, ctx.account.id, input.pin)
 
     const now = deps.now().toISOString()
     await deps.db.transaction(async tx => {
+      await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [child.id])
+      const request = await tx.query(`SELECT 1 FROM mode_upgrade_requests WHERE id = $1 AND child_id = $2 AND status = 'pending'`, [input.requestId, child.id])
+      if (!request.rows.length) throw conflict('request_decided', 'That request is no longer pending. Refresh the profile.')
       await activateCompetitive(tx, deps, ctx, child, now)
     })
     return { child: childView(await childAccess(deps.db, ctx, child.id), ctx) }

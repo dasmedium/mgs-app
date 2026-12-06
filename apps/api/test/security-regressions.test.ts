@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { allSkills, isPrescribedVault, recSkills } from '@mgs/gymnastics'
-import { createChild, harness, registerAdult } from './helpers'
+import { allSkills, isPrescribedVault, progressKey, recSkills } from '@mgs/gymnastics'
+import { createChild, harness, registerAdult, pendingRequestId } from './helpers'
 
 test('private API responses opt out of browser and intermediary caching', async () => {
   const { call } = await harness()
@@ -80,6 +80,53 @@ test('child sessions cannot administer profiles or cross the child boundary', as
   assert.equal(nestedSession.status, 403)
 })
 
+test('Competitive child sessions can edit unsigned progress but not sign-offs', async () => {
+  const { call } = await harness()
+  const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
+  const created = await createChild(call, parent.token!)
+  const childId = created.body.child.id as string
+  const request = await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
+  assert.equal(request.status, 200)
+  const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
+    token: parent.token,
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
+  })
+  assert.equal(approved.status, 200)
+
+  const skill = allSkills.find(item => item.eventId === 'fx')!
+  const skillKey = progressKey('competitive', skill, 1)
+  const childSession = await call('POST', `/v1/children/${childId}/session`, { token: parent.token })
+  const childToken = childSession.body.token as string
+  const learning = await call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
+    token: childToken,
+    body: { stage: 'learn' },
+  })
+  assert.equal(learning.status, 200)
+  assert.equal(learning.body.entry.stage, 'learn')
+  const practicing = await call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
+    token: childToken,
+    body: { stage: 'prac', version: learning.body.entry.version },
+  })
+  assert.equal(practicing.status, 200)
+  assert.equal(practicing.body.entry.stage, 'prac')
+  const reset = await call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
+    token: childToken,
+    body: { stage: null, version: practicing.body.entry.version },
+  })
+  assert.equal(reset.status, 200)
+  assert.equal(reset.body.entry, null)
+  const competing = await call('PUT', `/v1/children/${childId}/progress/${skillKey}`, {
+    token: childToken,
+    body: { stage: 'comp' },
+  })
+  assert.equal(competing.status, 400)
+  const sign = await call('POST', `/v1/children/${childId}/skills/${skillKey}/sign`, {
+    token: childToken,
+    body: { pin: '1234' },
+  })
+  assert.equal(sign.status, 403)
+})
+
 test('child dashboard composes scoped focus, progress, and child updates', async () => {
   const { call, db } = await harness()
   const parent = await registerAdult(call, { roles: ['parent'], pin: '1234' })
@@ -93,13 +140,13 @@ test('child dashboard composes scoped focus, progress, and child updates', async
     [childId, coach.account.id],
   )
   await db.query(
-    `INSERT INTO coach_categories (id, coach_account_id, name, is_default, created_at)
-     VALUES ('dashboard-category', $1, 'Morning practice', 0, '2026-11-28T12:00:00.000Z')`,
+    `INSERT INTO coach_categories (id, coach_account_id, name, mode, is_default, created_at)
+     VALUES ('dashboard-category', $1, 'Morning practice', 'competitive', 0, '2026-11-28T12:00:00.000Z')`,
     [coach.account.id],
   )
   await db.query(
-    `INSERT INTO coach_groups (id, category_id, name, mode, created_at)
-     VALUES ('dashboard-group', 'dashboard-category', 'Tuesday group', 'competitive', '2026-11-28T12:00:00.000Z')`,
+    `INSERT INTO coach_groups (id, category_id, name, created_at)
+     VALUES ('dashboard-group', 'dashboard-category', 'Tuesday group', '2026-11-28T12:00:00.000Z')`,
   )
   await db.query(
     `INSERT INTO coach_group_members (group_id, child_id, created_at)
@@ -190,7 +237,7 @@ test('Competitive approval requires a pending upgrade request', async () => {
 
   const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,
-    body: { pin: '1234' },
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
   })
   assert.equal(approved.status, 200)
   assert.equal(approved.body.child.mode, 'competitive')
@@ -219,7 +266,7 @@ test('guardian can downgrade Competitive mode and restore the saved Rec state', 
   await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
   const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,
-    body: { pin: '1234' },
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
   })
   assert.equal(approved.status, 200)
   assert.equal(approved.body.child.mode, 'competitive')
@@ -290,7 +337,7 @@ test('request-linked signing approves the matching request instead of supersedin
   await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
   await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,
-    body: { pin: '1234' },
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
   })
   const childSession = await call('POST', `/v1/children/${childId}/session`, { token: parent.token })
   const request = await call('POST', `/v1/children/${childId}/approval-requests`, {
@@ -345,7 +392,7 @@ test('prescribed Rec vault progress is explicitly marked legacy after upgrade', 
   await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
   const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,
-    body: { pin: '1234' },
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
   })
   assert.equal(approved.status, 200)
 

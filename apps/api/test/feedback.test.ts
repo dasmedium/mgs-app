@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { recSkills } from '@mgs/gymnastics'
-import { createChild, harness, registerAdult } from './helpers'
+import { createChild, harness, registerAdult, pendingRequestId } from './helpers'
 
 test('guardians can create, update, and clear focus slots with version checks', async () => {
   const { call } = await harness()
@@ -92,7 +92,7 @@ test('note edits and removals require the signing PIN and a current version', as
   await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
   await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,
-    body: { pin: '1234' },
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
   })
 
   const createdNote = await call('PUT', `/v1/children/${childId}/skills/${skillKey}/note`, {
@@ -312,7 +312,7 @@ test('a confirmed coach can assign focus and add notes with their own PIN', asyn
   await call('POST', `/v1/children/${childId}/mode-upgrade`, { token: parent.token })
   const approved = await call('POST', `/v1/children/${childId}/mode-upgrade/approve`, {
     token: parent.token,
-    body: { pin: '1234' },
+    body: { pin: '1234', requestId: await pendingRequestId(call, parent.token!, childId) },
   })
   assert.equal(approved.status, 200)
 

@@ -1,4 +1,5 @@
 import type { Db } from './db'
+import { migrateCategoryModes, normalizeDefaultCategories } from './category-migration'
 import { curriculumFor, skillForProgressKey, progressKey, validProgressKeys } from '@mgs/gymnastics'
 import { newId } from './ids'
 
@@ -300,7 +301,91 @@ export const migrations: Migration[] = [
         ON group_action_audits (group_id, created_at)`,
     ],
   },
+  {
+    version: 10,
+    statements: [
+      `ALTER TABLE coach_categories ADD COLUMN mode text NOT NULL DEFAULT 'rec' CHECK (mode IN ('rec', 'competitive'))`,
+    ],
+  },
+  {
+    version: 11,
+    statements: [
+      `CREATE TABLE mode_upgrade_requests (
+        id text PRIMARY KEY,
+        child_id text NOT NULL REFERENCES child_profiles(id) ON DELETE CASCADE,
+        requested_by text REFERENCES accounts(id),
+        status text NOT NULL CHECK (status IN ('pending', 'approved', 'withdrawn')),
+        created_at text NOT NULL,
+        decided_at text,
+        decided_by text REFERENCES accounts(id),
+        version integer NOT NULL DEFAULT 1
+      )`,
+      `CREATE UNIQUE INDEX mode_upgrade_pending_idx ON mode_upgrade_requests (child_id) WHERE status = 'pending'`,
+    ],
+  },
+  {
+    version: 12,
+    statements: [
+      `CREATE TABLE practice_sessions (
+        id text PRIMARY KEY,
+        practice_date text NOT NULL,
+        recorder_account_id text NOT NULL REFERENCES accounts(id),
+        recorder_child_id text REFERENCES child_profiles(id),
+        recorder_role text NOT NULL CHECK (recorder_role IN ('child', 'guardian', 'coach')),
+        source_group_id text REFERENCES coach_groups(id) ON DELETE SET NULL,
+        source_group_name text,
+        submission_id text NOT NULL,
+        request_hash text NOT NULL,
+        created_at text NOT NULL,
+        version integer NOT NULL DEFAULT 1
+      )`,
+      `CREATE UNIQUE INDEX practice_submission_idx ON practice_sessions (submission_id)`,
+      `CREATE TABLE practice_participants (
+        session_id text NOT NULL REFERENCES practice_sessions(id) ON DELETE CASCADE,
+        child_id text NOT NULL REFERENCES child_profiles(id),
+        PRIMARY KEY (session_id, child_id)
+      )`,
+      `CREATE TABLE practice_entries (
+        session_id text NOT NULL,
+        child_id text NOT NULL,
+        skill_key text NOT NULL,
+        curriculum_key text NOT NULL,
+        PRIMARY KEY (session_id, child_id, skill_key),
+        FOREIGN KEY (session_id, child_id) REFERENCES practice_participants(session_id, child_id) ON DELETE CASCADE
+      )`,
+      `CREATE TABLE practice_session_events (
+        id text PRIMARY KEY,
+        session_id text NOT NULL REFERENCES practice_sessions(id),
+        actor_account_id text NOT NULL REFERENCES accounts(id),
+        actor_child_id text REFERENCES child_profiles(id),
+        type text NOT NULL,
+        detail text NOT NULL,
+        occurred_at text NOT NULL
+      )`,
+      `CREATE INDEX practice_participant_child_idx ON practice_participants (child_id, session_id)`,
+      `CREATE INDEX practice_entry_child_idx ON practice_entries (child_id, skill_key)`,
+      `CREATE INDEX practice_date_idx ON practice_sessions (practice_date, id)`,
+      `CREATE INDEX progress_activity_idx ON progress_events (child_id, occurred_at)`,
+    ],
+  },
+  { version: 13, statements: [] },
+  { version: 14, statements: [] },
 ]
+
+function legacyCompetitiveRequestEvent(
+  rows: Array<{ type: string; actor_account_id: string | null; occurred_at: string; detail: string | null }>,
+) {
+  const explicit = rows.find(row => row.type === 'mode_upgrade_requested')
+  if (explicit) return explicit
+  return rows.find(row => {
+    if (row.type !== 'profile_created' || !row.detail) return false
+    try {
+      return JSON.parse(row.detail).pendingMode === 'competitive'
+    } catch {
+      return false
+    }
+  })
+}
 
 export async function migrate(db: Db) {
   await db.query(`CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY, applied_at text NOT NULL)`)
@@ -310,6 +395,68 @@ export async function migrate(db: Db) {
     if (applied.has(migration.version)) continue
     await db.transaction(async tx => {
       for (const statement of migration.statements) await tx.query(statement)
+      if (migration.version === 10) {
+        await migrateCategoryModes(tx)
+        await tx.query(`ALTER TABLE coach_groups DROP CONSTRAINT IF EXISTS coach_groups_mode_check`)
+        await tx.query(`ALTER TABLE coach_groups DROP COLUMN mode`)
+      }
+      if (migration.version === 13) await normalizeDefaultCategories(tx)
+      if (migration.version === 11) {
+        const pending = await tx.query<{ id: string; created_at: string }>(
+          `SELECT id, created_at FROM child_profiles WHERE pending_mode = 'competitive'`,
+        )
+        for (const child of pending.rows) {
+          const events = await tx.query<{ type: string; actor_account_id: string | null; occurred_at: string; detail: string | null }>(
+            `SELECT type, actor_account_id, occurred_at, detail
+               FROM profile_events
+              WHERE child_id = $1 AND type IN ('mode_upgrade_requested', 'profile_created')
+              ORDER BY occurred_at DESC, id DESC`, [child.id],
+          )
+          const event = legacyCompetitiveRequestEvent(events.rows)
+          const id = newId()
+          await tx.query(
+            `INSERT INTO mode_upgrade_requests (id, child_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'pending', $4)`,
+            [id, child.id, event?.actor_account_id ?? null, event?.occurred_at ?? child.created_at],
+          )
+          const inbox = await tx.query<{ id: string }>(
+            `SELECT id FROM inbox_items
+              WHERE child_id = $1 AND type = 'mode_upgrade_requested'
+                AND ref_type = 'child' AND ref_id = $1
+                AND created_at >= $2
+              ORDER BY created_at DESC, id DESC
+              LIMIT 1`,
+            [child.id, event?.occurred_at ?? child.created_at],
+          )
+          if (inbox.rows[0]) {
+            await tx.query(
+              `UPDATE inbox_items SET ref_type = 'mode_request', ref_id = $2 WHERE id = $1`,
+              [inbox.rows[0].id, id],
+            )
+          }
+        }
+      }
+      if (migration.version === 14) {
+        const pending = await tx.query<{ id: string; child_id: string }>(
+          `SELECT id, child_id FROM mode_upgrade_requests
+            WHERE status = 'pending' AND requested_by IS NULL`,
+        )
+        for (const request of pending.rows) {
+          const events = await tx.query<{ type: string; actor_account_id: string | null; occurred_at: string; detail: string | null }>(
+            `SELECT type, actor_account_id, occurred_at, detail
+               FROM profile_events
+              WHERE child_id = $1 AND type IN ('mode_upgrade_requested', 'profile_created')
+              ORDER BY occurred_at DESC, id DESC`,
+            [request.child_id],
+          )
+          const event = legacyCompetitiveRequestEvent(events.rows)
+          if (event?.actor_account_id) {
+            await tx.query(
+              `UPDATE mode_upgrade_requests SET requested_by = $2 WHERE id = $1 AND requested_by IS NULL`,
+              [request.id, event.actor_account_id],
+            )
+          }
+        }
+      }
       if (migration.version === 3) {
         const progress = await tx.query<{ id: string; mode: 'rec' | 'competitive' }>(
           `SELECT sp.id, cp.mode

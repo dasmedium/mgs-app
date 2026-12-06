@@ -7,6 +7,8 @@ import type { Deps } from '../auth'
 import { progressView, type ProgressRow } from '../signing'
 import { evaluateMilestones, MILESTONE_RULE_VERSION } from '../milestones'
 import { forbidden } from '../errors'
+import { mySkills, skillActivity } from '../skill-activity'
+import { AppError } from '../errors'
 
 type GoalRow = { slot: number; text: string; version: number; updated_at: string }
 type InboxRow = {
@@ -37,6 +39,14 @@ type GroupRow = {
 }
 
 export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
+  app.get('/v1/children/:id/activity', async req => {
+    const ctx = await resolveSession(deps.db, req, deps.now())
+    const access = await childAccess(deps.db, ctx, stringParam((req.params as { id: string }).id, 'child id'))
+    if (access.coach && !access.guardian) throw forbidden('This activity is only available to the child and their parent.', 'dashboard_restricted')
+    const value = (req.query as { offset?: string }).offset ?? '0'
+    if (!/^\d{1,5}$/.test(value)) throw new AppError(400, 'invalid_offset', 'Choose a valid activity page.')
+    return skillActivity(deps.db, access.child, deps.now(), Number(value))
+  })
   app.get('/v1/children/:id/dashboard', async req => {
     const ctx = await resolveSession(deps.db, req, deps.now())
     return deps.db.transaction(async tx => {
@@ -76,7 +86,7 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
           [child.id],
         ),
         tx.query<GroupRow>(
-          `SELECT g.id, g.name, c.name AS category_name, g.mode,
+          `SELECT g.id, g.name, c.name AS category_name, c.mode,
                   a.id AS coach_account_id, a.first_name AS coach_first_name,
                   a.last_initial AS coach_last_initial, a.display_code AS coach_display_code
              FROM coach_group_members gm
@@ -164,6 +174,7 @@ export function registerDashboardRoutes(app: FastifyInstance, deps: Deps) {
           sourceMode: row.source_mode,
         })), child.mode),
         milestoneRuleVersion: MILESTONE_RULE_VERSION,
+        mySkills: await mySkills(tx, child, deps.now()),
       }
       return body
     }, { isolationLevel: 'repeatable read' })

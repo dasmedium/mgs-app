@@ -1,4 +1,5 @@
-import type { ChildDashboardResponse } from '@mgs/contracts'
+import type { ChildDashboardResponse, GroupPracticePreview, PracticeInput, PracticeResult, PracticeSession, SkillActivity } from '@mgs/contracts'
+export type { PracticeSession, GroupPracticePreview, ChildActivityTarget, MySkill, SkillActivity } from '@mgs/contracts'
 
 export type Account = {
   id: string
@@ -48,8 +49,8 @@ export type NoteEntry = {
   body: string
   legacy: boolean
   sourceMode: 'rec' | 'competitive' | null
-  author: { username: string }
-  lastEditedBy: { username: string } | null
+  author: { username: string; avatarKey: string }
+  lastEditedBy: { username: string; avatarKey: string } | null
   createdAt: string
   updatedAt: string
   version: number
@@ -67,10 +68,11 @@ export type InboxItem = {
   createdAt: string
   readAt: string | null
   resolved: boolean
+  requestStatus?: 'pending' | 'approved' | 'withdrawn'
   group?: {
     name: string
     mode: 'rec' | 'competitive'
-    coach: { firstName: string; lastInitial: string; displayCode: string }
+    coach: { accountId: string; firstName: string; lastInitial: string; displayCode: string }
   }
 }
 
@@ -120,6 +122,7 @@ export type CoachRosterCategory = {
   id: string
   name: string
   isDefault: boolean
+  mode: 'rec' | 'competitive'
   groups: CoachRosterGroup[]
 }
 
@@ -436,10 +439,10 @@ export async function coachRoster() {
   return request<CoachRoster>('/v1/coach/roster')
 }
 
-export async function createCoachGroup(categoryId: string, name: string, mode: 'rec' | 'competitive' = 'rec') {
+export async function createCoachGroup(categoryId: string, name: string) {
   return request<{ group: { id: string; name: string; mode: 'rec' | 'competitive'; children: CoachRosterChild[] } }>(
     `/v1/coach/categories/${encodeURIComponent(categoryId)}/groups`,
-    { method: 'POST', body: JSON.stringify({ name, mode }) },
+    { method: 'POST', body: JSON.stringify({ name }) },
   )
 }
 
@@ -504,24 +507,24 @@ export async function applyGroupAction(groupId: string, skillKey: string, stage:
   )
 }
 
-export async function updateCoachGroupDetails(groupId: string, name: string, mode: 'rec' | 'competitive', categoryId: string) {
+export async function updateCoachGroupDetails(groupId: string, name: string, categoryId: string) {
   return request<{ group: { id: string; name: string; mode: 'rec' | 'competitive'; categoryId: string } }>(
     `/v1/coach/groups/${encodeURIComponent(groupId)}`,
-    { method: 'PATCH', body: JSON.stringify({ name, mode, categoryId }) },
+    { method: 'PATCH', body: JSON.stringify({ name, categoryId }) },
   )
 }
 
-export async function createCoachCategory(name: string) {
+export async function createCoachCategory(name: string, mode: 'rec' | 'competitive') {
   return request<{ category: CoachRosterCategory }>('/v1/coach/categories', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, mode }),
   })
 }
 
-export async function updateCoachCategory(categoryId: string, name: string) {
+export async function updateCoachCategory(categoryId: string, name: string, mode?: 'rec' | 'competitive') {
   return request<{ category: CoachRosterCategory }>(`/v1/coach/categories/${encodeURIComponent(categoryId)}`, {
     method: 'PATCH',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, mode }),
   })
 }
 
@@ -568,17 +571,44 @@ export async function redeemGroupInvitation(token: string, childId: string, opti
 }
 
 export async function requestModeUpgrade(childId: string) {
-  return request<{ child: ChildProfile }>(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade`, {
+  return request<{ child: ChildProfile; request: ModeRequest | null }>(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade`, {
     method: 'POST',
     body: JSON.stringify({}),
   })
 }
 
-export async function approveModeUpgrade(childId: string, pin: string) {
+export type ModeRequest = { id: string; createdAt: string; version: number; canWithdraw: boolean }
+export function modeRequest(childId: string) {
+  return request<{ request: ModeRequest | null }>(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade`)
+}
+export function withdrawModeRequest(childId: string, requestId: string) {
+  return request(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade/${encodeURIComponent(requestId)}`, { method: 'DELETE' })
+}
+
+export async function approveModeUpgrade(childId: string, pin: string, requestId: string) {
   return request<{ child: ChildProfile }>(`/v1/children/${encodeURIComponent(childId)}/mode-upgrade/approve`, {
     method: 'POST',
-    body: JSON.stringify({ pin }),
+    body: JSON.stringify({ pin, requestId }),
   })
+}
+
+export function logPractice(childId: string, input: PracticeInput & { submissionId: string }) {
+  return request<{ sessionId: string; results: PracticeResult[] }>(`/v1/children/${encodeURIComponent(childId)}/practice-sessions`, { method: 'POST', body: JSON.stringify(input) })
+}
+export function practiceSessions(childId: string, offset = 0) {
+  return request<{ sessions: PracticeSession[]; nextOffset: number | null }>(`/v1/children/${encodeURIComponent(childId)}/practice-sessions?offset=${offset}`)
+}
+export function practiceSession(childId: string, sessionId: string) {
+  return request<{ session: PracticeSession }>(`/v1/children/${encodeURIComponent(childId)}/practice-sessions/${encodeURIComponent(sessionId)}`)
+}
+export function previewGroupPractice(groupId: string, input: PracticeInput) {
+  return request<{ preview: GroupPracticePreview }>(`/v1/coach/groups/${encodeURIComponent(groupId)}/practice-sessions/preview`, { method: 'POST', body: JSON.stringify(input) })
+}
+export function logGroupPractice(groupId: string, input: PracticeInput & { submissionId: string; childIds: string[] }) {
+  return request<{ sessionId: string; results: PracticeResult[] }>(`/v1/coach/groups/${encodeURIComponent(groupId)}/practice-sessions`, { method: 'POST', body: JSON.stringify(input) })
+}
+export function childActivity(childId: string, offset = 0) {
+  return request<{ items: SkillActivity[]; nextOffset: number | null }>(`/v1/children/${encodeURIComponent(childId)}/activity?offset=${offset}`)
 }
 
 export async function downgradeMode(childId: string, pin: string) {

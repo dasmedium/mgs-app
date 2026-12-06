@@ -1,8 +1,8 @@
 import type { Queryable } from './db'
 import type { Deps, SessionContext } from './auth'
 import type { ChildRow } from './authorization'
-import { addInbox } from './authorization'
-import { AppError, conflict } from './errors'
+import { addInbox, loadChild } from './authorization'
+import { AppError, conflict, notFound } from './errors'
 import { newId } from './ids'
 import { curriculumFor, isPrescribedVault, progressKey, publishedCurriculumFor, skillForProgressKey } from '@mgs/gymnastics'
 
@@ -129,11 +129,33 @@ export async function requestCompetitiveUpgrade(
   child: ChildRow,
   now: string,
 ) {
+  await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [child.id])
+  child = await loadChild(tx, child.id)
+  if (ctx.childProfileId === null) {
+    const guardian = await tx.query(
+      `SELECT 1 FROM guardian_links WHERE child_id = $1 AND account_id = $2`,
+      [child.id, ctx.account.id],
+    )
+    if (!guardian.rows.length) {
+      const coach = await tx.query(
+        `SELECT 1 FROM coach_links
+           WHERE child_id = $1 AND coach_account_id = $2
+             AND status = 'active' AND revoked_at IS NULL`,
+        [child.id, ctx.account.id],
+      )
+      if (!coach.rows.length) throw notFound('That child profile was not found.')
+    }
+  }
   if (child.mode === 'competitive' && !child.pending_mode) {
     throw conflict('already_competitive', 'This profile is already Competitive.')
   }
   competitiveCurriculum(child)
   if (child.pending_mode === 'competitive') return
+  const requestId = newId()
+  await tx.query(
+    `INSERT INTO mode_upgrade_requests (id, child_id, requested_by, status, created_at) VALUES ($1, $2, $3, 'pending', $4)`,
+    [requestId, child.id, ctx.account.id, now],
+  )
   await tx.query(`UPDATE child_profiles SET pending_mode = 'competitive' WHERE id = $1`, [child.id])
   await tx.query(
     `INSERT INTO profile_events (id, child_id, type, actor_account_id, detail, occurred_at) VALUES ($1, $2, 'mode_upgrade_requested', $3, NULL, $4)`,
@@ -149,13 +171,36 @@ export async function requestCompetitiveUpgrade(
           adultRecipientId: row.account_id,
           childId: child.id,
           type: 'mode_upgrade_requested',
-          refType: 'child',
-          refId: child.id,
+          refType: 'mode_request',
+          refId: requestId,
           now,
         })
       }
     }
   }
+}
+
+export async function withdrawCompetitiveRequest(
+  tx: Queryable,
+  childId: string,
+  requesterAccountId: string,
+  now: string,
+) {
+  const request = await tx.query<{ id: string }>(
+    `UPDATE mode_upgrade_requests
+        SET status = 'withdrawn', decided_at = $3, decided_by = $2, version = version + 1
+      WHERE child_id = $1 AND requested_by = $2 AND status = 'pending'
+      RETURNING id`,
+    [childId, requesterAccountId, now],
+  )
+  if (!request.rows.length) return false
+  await tx.query(`UPDATE child_profiles SET pending_mode = NULL WHERE id = $1 AND pending_mode = 'competitive'`, [childId])
+  await tx.query(
+    `INSERT INTO profile_events (id, child_id, type, actor_account_id, detail, occurred_at)
+     VALUES ($1, $2, 'mode_upgrade_withdrawn', $3, $4, $5)`,
+    [newId(), childId, requesterAccountId, JSON.stringify({ requestId: request.rows[0].id }), now],
+  )
+  return true
 }
 
 /**
@@ -169,7 +214,10 @@ export async function activateCompetitive(
   child: ChildRow,
   now: string,
 ) {
+  await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [child.id])
+  child = await loadChild(tx, child.id)
   if (child.mode === 'competitive') return false
+  if (child.pending_mode !== 'competitive') throw conflict('upgrade_not_requested', 'Request Competitive mode before approving it.')
   const competitive = competitiveCurriculum(child)
   await captureSnapshot(tx, child, 'rec', 'competitive', now)
   const activated = await tx.query(
@@ -179,6 +227,10 @@ export async function activateCompetitive(
     [child.id, competitive.key],
   )
   if (!activated.rowCount) throw conflict('upgrade_not_requested', 'Competitive mode could not be activated.')
+  await tx.query(
+    `UPDATE mode_upgrade_requests SET status = 'approved', decided_at = $2, decided_by = $3, version = version + 1 WHERE child_id = $1 AND status = 'pending'`,
+    [child.id, now, ctx.account.id],
+  )
   const existingProgress = await tx.query<{ skill_key: string }>(
     `SELECT skill_key FROM skill_progress WHERE child_id = $1`,
     [child.id],
@@ -226,6 +278,8 @@ export async function downgradeCompetitive(
   child: ChildRow,
   now: string,
 ) {
+  await tx.query(`SELECT id FROM child_profiles WHERE id = $1 FOR UPDATE`, [child.id])
+  child = await loadChild(tx, child.id)
   if (child.mode !== 'competitive') {
     throw conflict('not_competitive', 'This profile is already in Rec mode.')
   }

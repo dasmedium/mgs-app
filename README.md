@@ -30,8 +30,41 @@ The PIN is **a speed bump, not real security** for guest profiles: browser data 
 backups can be edited.
 
 For an account-backed profile, signed progress is controlled by the API. Adult
-approval uses the account signing PIN, and child sessions cannot approve skills,
-manage profiles, or access sibling data.
+approval uses the account signing PIN. Competitive child sessions can change
+unsigned stages between Learning and Practicing, but cannot approve or change
+Competing sign-offs, edit legacy progress, manage profiles, or
+access sibling data. They can read shared notes and log their own Competitive
+practice through the separate practice-session API.
+
+## Groups and practice
+
+- Categories have a Rec or Competitive type. Groups inherit that type; there is
+  no independent group-mode setting. Existing mixed categories are split during
+  migration without changing group IDs or invitation targets.
+- Joining a group never changes a gymnast's program. A guardian must approve
+  Competitive activation with a signing PIN. The requesting adult can withdraw
+  their pending activation request; a withdrawn request cannot be approved.
+- Group Work previews let coaches deselect absent gymnasts before applying
+  unsigned stage changes. Sign-offs and legacy progress remain protected.
+- Competitive practice sessions record a calendar date and the actual skills
+  practiced. Gymnasts, guardians and linked coaches can log individual practice;
+  coaches can preview and log practice for selected group members.
+- Practice logging does not alter assessed stages, approvals, notes or program
+  mode. Repeat submissions use a recorder-scoped submission ID. Separate
+  practices on the same date are allowed.
+- Practice history is retained when activity ages out or its source group is
+  deleted. Sessions are append-only in this release: correction permissions
+  must be agreed before editing another person's record is enabled.
+
+Child View's **My skills** shows activity from the last 30 days plus active
+group focus skills. Apparatus rows expand in place; skill and note links reveal
+and focus the exact destination, including level-specific vault progress.
+**Notifications**, **Celebrations**, and **Practice** have separate child-scoped
+pages with browser Back/refresh support. Older practice remains in history.
+
+Practice dates are currently validated against the server's UTC calendar date;
+timestamps are stored separately. A future local-timezone policy should be
+introduced explicitly rather than converting stored practice dates.
 
 Only a SHA-256 hash of `nga-tracker:` followed by the PIN is saved, never the PIN.
 Browsers without `crypto.subtle` use a simple string hash prefixed with `d`.
