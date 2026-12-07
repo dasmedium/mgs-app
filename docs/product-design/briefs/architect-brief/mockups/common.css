@@ -1,0 +1,11 @@
+body{margin:0;background:#e9e6df;padding:16px;font-family:system-ui,sans-serif}
+.oa{background:#0b1322;color:#f5f2e9;border-radius:20px;padding:16px;max-width:400px;margin:0 auto}
+.oa .ser{font-family:Georgia,Cambria,serif;font-weight:500}.oa .mut{color:#bdcadd}
+.oa .chip{display:inline-flex;align-items:center;border:1px solid #7286a4;border-radius:999px;padding:3px 10px;font-size:12px;color:#f5f2e9}
+.oa .on{background:#a3ebd7;border-color:#a3ebd7;color:#102539}
+.oa .row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #405474;border-radius:10px;background:#142239;margin-bottom:6px}
+.oa .th{width:56px;height:34px;border-radius:6px;background:#101e36;border:1px solid #405474;flex:none}
+.oa .cat{display:flex;justify-content:space-between;font-size:12px;color:#bdcadd;margin:14px 2px 6px}
+.oa .st{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#bdcadd;width:62px;flex:none;text-align:center}
+.oa .lg{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#bdcadd}
+.note{max-width:400px;margin:12px auto 0;font-size:12px;color:#444}

@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Mockup: event Sky view with unordered constellations, Orbit Atlas style</title><link rel="stylesheet" href="common.css"></head><body>
+<div class="oa">
+<div style="font-size:13px;color:#a3ebd7;margin-bottom:8px">← Universe</div>
+<div class="ser" style="font-size:26px;line-height:1.1">Floor exercise</div>
+<div class="mut" style="font-size:13px;margin-top:2px">4 of 6 signed for 3N · 2 constellations earned</div>
+<div style="display:flex;gap:6px;margin:12px 0 10px"><span class="chip on">Sky</span><span class="chip">List</span></div>
+<div style="border:1px solid #405474;border-radius:16px;background:#101e36;overflow:hidden"><svg id="sky" viewBox="0 0 360 400" width="100%" role="img" aria-label="Floor skill constellations"></svg></div>
+<div style="margin-top:12px;border:1px solid #405474;border-radius:16px;background:#142239;padding:12px 14px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="ser" style="font-size:18px">Roundoff Arc</span><span class="mut" style="font-size:13px">2 of 8 competing</span></div>
+<div class="mut" style="font-size:13px;margin-top:4px">Earn all eight stars, in any order, to complete it.</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><span class="chip on">Roundoff Arc</span><span class="chip">Jump Stars ✓</span><span class="chip">Statue Garden</span><span class="chip">Rolling Stones</span><span class="chip">Flip Flight</span><span class="chip">+6 more</span></div></div>
+<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px" id="legend"></div>
+</div>
+<p class="note">Static mockup, synthetic data. Constellations are unordered sets: no edges between unfinished stars; the gold outline appears only after completion. Completion rule ("all eight competing") is a placeholder pending coach approval. "With coach" rings are illustrative, not validated safety data.</p>
+<script>
+const NS='http://www.w3.org/2000/svg',sky=document.getElementById('sky');
+const C={n:'#bdcadd',l:'#c2b9f5',p:'#a3ebd7',c:'#ffd684'};
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||sky).appendChild(e);return e}
+function starPath(x,y,r){let d='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*0.45:r;d+=(i?'L':'M')+(x+rr*Math.cos(a)).toFixed(1)+' '+(y+rr*Math.sin(a)).toFixed(1)}return d+'Z'}
+function star(x,y,s,o){o=o||{};const r=o.r||8,g=el('g',{opacity:o.dim?0.45:1});
+ if(o.coach)el('circle',{cx:x,cy:y,r:r+5,fill:'none',stroke:'#a3ebd7','stroke-dasharray':'2.5 2.5'},g);
+ const f=s==='p'||s==='c';el('path',{d:starPath(x,y,r),fill:f?C[s]:'none',stroke:C[s],'stroke-width':f?0:1.3},g);
+ if(s==='l')el('path',{d:starPath(x,y,r*0.35),fill:C.l},g);
+ if(s==='c'&&r>=7)el('path',{d:`M${x-3} ${y} l2 2 l4 -4`,fill:'none',stroke:'#102539','stroke-width':1.6},g);
+ if(o.label){const w=o.label.length*6+12,ly=y+r+5;el('rect',{x:x-w/2,y:ly,width:w,height:17,rx:4,fill:'#0b1322',opacity:0.9},g);el('text',{x:x,y:ly+12,'text-anchor':'middle','font-size':11,fill:'#f5f2e9'},g).textContent=o.label;
+  if(o.tag){const w2=o.tag.length*5.6+10;el('rect',{x:x-w2/2,y:ly+19,width:w2,height:15,rx:4,fill:'#0b1322',opacity:0.9},g);el('text',{x:x,y:ly+30,'text-anchor':'middle','font-size':11,fill:o.tagc||'#bdcadd'},g).textContent=o.tag}}}
+function name(x,y,t,s,dim){el('text',{x:x,y:y,'text-anchor':'middle','font-size':12,fill:dim?'#bdcadd':'#f5f2e9','font-family':'Georgia,serif'}).textContent=t;if(s)el('text',{x:x,y:y+14,'text-anchor':'middle','font-size':11,fill:'#bdcadd'}).textContent=s}
+const J=[[40,48],[74,34],[106,50],[94,84],[52,82]];
+el('path',{d:'M'+J.map(p=>p.join(' ')).join('L')+'Z',fill:'none',stroke:'#ffd684',opacity:0.8});J.forEach(p=>star(p[0],p[1],'c',{r:6}));name(74,112,'Jump Stars','earned 14 Nov');
+[[248,44,'c'],[282,36,'c'],[314,54,'p'],[300,90,'n'],[262,88,'c'],[284,64,'l']].forEach(p=>star(p[0],p[1],p[2],{r:6,dim:1}));name(282,116,'Statue Garden','3 of 6',1);
+el('rect',{x:20,y:150,width:322,height:232,rx:18,fill:'#a3ebd7','fill-opacity':0.04,stroke:'#a3ebd7','stroke-opacity':0.35,'stroke-dasharray':'3 5'});
+[[66,214,'c','Cartwheel'],[132,190,'p','Roundoff','Coach focus','#a3ebd7'],[214,176,'c','RO rebound'],[292,206,'n','RO rebound 1/1'],[78,286,'l','RO–BHS rebound'],[190,262,'n','BHS rebound 1/1'],[290,290,'l','RO–2 BHS','With coach'],[176,342,'n','RO–BHS–salto','With coach']].forEach(p=>star(p[0],p[1],p[2],{r:9,label:p[3],tag:p[4],tagc:p[5],coach:p[4]==='With coach'}));
+const lg=document.getElementById('legend');[['n','Not started'],['l','Learning'],['p','Practicing'],['c','Competing']].forEach(([s,t])=>{const sp=document.createElement('span');sp.className='lg';sp.innerHTML=`<svg width="14" height="14" viewBox="0 0 24 24"><path d="${starPath(12,12,10)}" fill="${s==='p'||s==='c'?C[s]:'none'}" stroke="${C[s]}" stroke-width="1.5"/></svg>${t}`;lg.appendChild(sp)});
+</script></body></html>

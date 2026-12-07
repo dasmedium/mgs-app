@@ -1,0 +1,2537 @@
+{
+ "note": "Draft constellation (family) membership as unordered sets, keyed to catalog IDs in packages/gymnastics (competitive-boys-nga-2026.08). Authored without coach review. Write-in cards are excluded. The order of skills in each list has no meaning.",
+ "constellations": [
+  {
+   "id": "fx-roundoff-arc",
+   "name": "The Roundoff Arc",
+   "plainName": "Backward tumbling",
+   "scope": "Floor",
+   "theme": "From cartwheel to roundoff to back handsprings and a back salto.",
+   "skills": [
+    {
+     "catalogId": "fx-cartwheel-step-out-forward",
+     "name": "Cartwheel step-out forward",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-roundoff",
+     "name": "Roundoff",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-roundoff-rebound",
+     "name": "Roundoff rebound",
+     "event": "Floor Exercise",
+     "countsAt": "1N–2N SR"
+    },
+    {
+     "catalogId": "fx-roundoff-rebound-1-1-turn",
+     "name": "Roundoff, rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-roundoff-back-handspring-rebound",
+     "name": "Roundoff – back handspring rebound",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "fx-back-handspring-rebound-1-1-turn",
+     "name": "Back handspring, rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-roundoff-two-back-handsprings",
+     "name": "Roundoff – two back handsprings",
+     "event": "Floor Exercise",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "fx-roundoff-back-handspring-back-salto-t-p-s",
+     "name": "Roundoff – back handspring – back salto (T/P/S)",
+     "event": "Floor Exercise",
+     "countsAt": "5N SR"
+    }
+   ]
+  },
+  {
+   "id": "fx-front-springs",
+   "name": "Front Springs",
+   "plainName": "Forward tumbling",
+   "scope": "Floor",
+   "theme": "Forward roll to headspring to front handsprings and a front salto.",
+   "skills": [
+    {
+     "catalogId": "fx-forward-roll",
+     "name": "Forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-headspring",
+     "name": "Headspring",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-front-handspring",
+     "name": "Front handspring",
+     "event": "Floor Exercise",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "fx-front-handspring-or-headspring-rebound-1-1-turn",
+     "name": "Front handspring or headspring, rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-front-handspring-step-out-front-handspring",
+     "name": "Front handspring step-out – front handspring",
+     "event": "Floor Exercise",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "fx-front-salto-t-p-s-rebound-1-1-turn",
+     "name": "Front salto (T/P/S), rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "fx-rolling-stones",
+   "name": "Rolling Stones",
+   "plainName": "Rolls",
+   "scope": "Floor",
+   "theme": "Every way to roll: forward, backward, piked, straddled, from handstand.",
+   "skills": [
+    {
+     "catalogId": "fx-forward-roll",
+     "name": "Forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-backward-roll",
+     "name": "Backward roll",
+     "event": "Floor Exercise",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-pike-forward-roll",
+     "name": "Pike forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-straddle-forward-roll",
+     "name": "Straddle forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-back-extension-roll-to-prone",
+     "name": "Back extension roll to prone",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "fx-handstand-forward-roll",
+     "name": "Handstand forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "2N SR"
+    }
+   ]
+  },
+  {
+   "id": "fx-handstand-tower",
+   "name": "Handstand Tower",
+   "plainName": "Handstands",
+   "scope": "Floor",
+   "theme": "Headstand up to a held handstand, then turning and rolling out of it.",
+   "skills": [
+    {
+     "catalogId": "fx-headstand-hold",
+     "name": "Headstand hold",
+     "event": "Floor Exercise",
+     "countsAt": "2N SR"
+    },
+    {
+     "catalogId": "fx-press-headstand",
+     "name": "Press headstand",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-handstand-no-hold",
+     "name": "Handstand, no hold",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-kick-handstand-1-2-turn",
+     "name": "Kick handstand ½ turn",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "fx-handstand-forward-roll",
+     "name": "Handstand forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "2N SR"
+    }
+   ]
+  },
+  {
+   "id": "fx-cartwheel-wheel",
+   "name": "Cartwheel Wheel",
+   "plainName": "Cartwheels",
+   "scope": "Floor",
+   "theme": "All the cartwheel finishes, ending in the roundoff.",
+   "skills": [
+    {
+     "catalogId": "fx-cartwheel-step-out-forward",
+     "name": "Cartwheel step-out forward",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-cartwheel-step-in-backward",
+     "name": "Cartwheel step-in backward",
+     "event": "Floor Exercise",
+     "countsAt": "2N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-cartwheel-sideways",
+     "name": "Cartwheel sideways",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-roundoff",
+     "name": "Roundoff",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "fx-the-bridge",
+   "name": "The Bridge",
+   "plainName": "Back flexibility",
+   "scope": "Floor",
+   "theme": "Back roll and bridge to walkover and back extension roll.",
+   "skills": [
+    {
+     "catalogId": "fx-backward-roll",
+     "name": "Backward roll",
+     "event": "Floor Exercise",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-bridge-2-seconds",
+     "name": "Bridge, 2 seconds",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-backward-walkover",
+     "name": "Backward walkover",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-back-extension-roll-to-prone",
+     "name": "Back extension roll to prone",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR"
+    }
+   ]
+  },
+  {
+   "id": "fx-jump-stars",
+   "name": "Jump Stars",
+   "plainName": "Jumps",
+   "scope": "Floor",
+   "theme": "Straight, tuck, pike, straddle and split jumps.",
+   "skills": [
+    {
+     "catalogId": "fx-straight-jump-1-2-or-1-1-turn",
+     "name": "Straight jump ½ or 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-tuck-jump",
+     "name": "Tuck jump",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-pike-jump",
+     "name": "Pike jump",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-straddle-jump",
+     "name": "Straddle jump",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-sissone",
+     "name": "Sissone",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "fx-statue-garden",
+   "name": "Statue Garden",
+   "plainName": "Balances and holds",
+   "scope": "Floor",
+   "theme": "Hold-it-still positions: scale, headstand, candlestick, L, Swedish fall, bridge.",
+   "skills": [
+    {
+     "catalogId": "fx-arabesque-hold",
+     "name": "Arabesque hold",
+     "event": "Floor Exercise",
+     "countsAt": "1N SR · 4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-headstand-hold",
+     "name": "Headstand hold",
+     "event": "Floor Exercise",
+     "countsAt": "2N SR"
+    },
+    {
+     "catalogId": "fx-bridge-2-seconds",
+     "name": "Bridge, 2 seconds",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-candlestick",
+     "name": "Candlestick",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-l-hold-straddle-or-pike",
+     "name": "L-hold, straddle or pike",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-swedish-fall",
+     "name": "Swedish fall",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "fx-stretch-nebula",
+   "name": "Stretch Nebula",
+   "plainName": "Flexibility",
+   "scope": "Floor",
+   "theme": "Skills that need open hips and hamstrings.",
+   "skills": [
+    {
+     "catalogId": "fx-straddle-pancake",
+     "name": "Straddle pancake",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-l-hold-straddle-or-pike",
+     "name": "L-hold, straddle or pike",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-straddle-forward-roll",
+     "name": "Straddle forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-straddle-jump",
+     "name": "Straddle jump",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-sissone",
+     "name": "Sissone",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "fx-flip-flight",
+   "name": "Flip Flight",
+   "plainName": "Saltos",
+   "scope": "Floor",
+   "theme": "Front and back saltos, then adding twists.",
+   "skills": [
+    {
+     "catalogId": "fx-salto-tuck-pike-or-straight",
+     "name": "Salto: tuck, pike or straight",
+     "event": "Floor Exercise",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "fx-front-salto-t-p-s-rebound-1-1-turn",
+     "name": "Front salto (T/P/S), rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-back-salto-t-p-s-rebound-1-1-turn",
+     "name": "Back salto (T/P/S), rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-roundoff-back-handspring-back-salto-t-p-s",
+     "name": "Roundoff – back handspring – back salto (T/P/S)",
+     "event": "Floor Exercise",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "fx-salto-with-1-2-twist-t-p-s",
+     "name": "Salto with ½ twist (T/P/S)",
+     "event": "Floor Exercise",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "fx-single-salto-with-full-twist-or-more",
+     "name": "Single salto with full twist (or more)",
+     "event": "Floor Exercise",
+     "countsAt": "6N–10N EG IV"
+    }
+   ]
+  },
+  {
+   "id": "fx-twister",
+   "name": "The Twister",
+   "plainName": "Turns and twists",
+   "scope": "Floor",
+   "theme": "Turning jumps and rebound turns building to twisting saltos.",
+   "skills": [
+    {
+     "catalogId": "fx-straight-jump-1-2-or-1-1-turn",
+     "name": "Straight jump ½ or 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-kick-handstand-1-2-turn",
+     "name": "Kick handstand ½ turn",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "fx-roundoff-rebound-1-1-turn",
+     "name": "Roundoff, rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-back-handspring-rebound-1-1-turn",
+     "name": "Back handspring, rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-front-handspring-or-headspring-rebound-1-1-turn",
+     "name": "Front handspring or headspring, rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-front-salto-t-p-s-rebound-1-1-turn",
+     "name": "Front salto (T/P/S), rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-back-salto-t-p-s-rebound-1-1-turn",
+     "name": "Back salto (T/P/S), rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-salto-with-1-2-twist-t-p-s",
+     "name": "Salto with ½ twist (T/P/S)",
+     "event": "Floor Exercise",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "fx-single-salto-with-full-twist-or-more",
+     "name": "Single salto with full twist (or more)",
+     "event": "Floor Exercise",
+     "countsAt": "6N–10N EG IV"
+    }
+   ]
+  },
+  {
+   "id": "ph-circle-orbit",
+   "name": "Circle Orbit",
+   "plainName": "Circles",
+   "scope": "Mushroom / Pommel",
+   "theme": "Quarter circles to one circle to many circles in a row.",
+   "skills": [
+    {
+     "catalogId": "ph-1-4-circle-then-3-4-circle-showing-both-positions",
+     "name": "¼ circle then ¾ circle, showing both positions",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "1N Item"
+    },
+    {
+     "catalogId": "ph-circle",
+     "name": "Circle",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "ph-1-2-circle-in-rear-support",
+     "name": "½ circle in rear support",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "4N–5N SR"
+    },
+    {
+     "catalogId": "ph-11-2-or-more-circles",
+     "name": "1½ or more circles",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "2N Item"
+    },
+    {
+     "catalogId": "ph-finish-through-rear-support-and-dismount-from-rear-support",
+     "name": "Finish through rear support and dismount from rear support",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "2N–3N Item"
+    },
+    {
+     "catalogId": "ph-31-2-or-more-circles",
+     "name": "3½ or more circles",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "3N Item"
+    }
+   ]
+  },
+  {
+   "id": "ph-scissor-swing",
+   "name": "Scissor Swing",
+   "plainName": "Leg swings and scissors",
+   "scope": "Mushroom / Pommel",
+   "theme": "Single-leg swings, leg pick-ups and false scissors.",
+   "skills": [
+    {
+     "catalogId": "ph-leg-pick-up-to-front-support",
+     "name": "Leg pick-up to front support",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-leg-pick-up-to-rear-support",
+     "name": "Leg pick-up to rear support",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-forward-false-scissor-left-side",
+     "name": "Forward false scissor, left side",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "8N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-forward-false-scissor-right-side",
+     "name": "Forward false scissor, right side",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "8N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-reverse-false-scissor-left-side",
+     "name": "Reverse false scissor, left side",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "8N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-reverse-false-scissor-right-side",
+     "name": "Reverse false scissor, right side",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "8N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-single-leg-travel",
+     "name": "Single-leg travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-leg-cut-forward-1-4-turn",
+     "name": "Leg cut forward, ¼ turn",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "ph-flair-comet",
+   "name": "Flair Comet",
+   "plainName": "Flairs",
+   "scope": "Mushroom / Pommel",
+   "theme": "Circles opened wide into flairs, then flair to handstand.",
+   "skills": [
+    {
+     "catalogId": "ph-circle",
+     "name": "Circle",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "ph-flair",
+     "name": "Flair",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "4N SR · 6N EG I"
+    },
+    {
+     "catalogId": "ph-two-flairs",
+     "name": "Two flairs",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "5N SR · 7N EG I"
+    },
+    {
+     "catalogId": "ph-circle-or-flair-to-handstand",
+     "name": "Circle or flair to handstand",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG IV"
+    }
+   ]
+  },
+  {
+   "id": "ph-spindle-spin",
+   "name": "Spindle Spin",
+   "plainName": "Spindles and Kehrs",
+   "scope": "Mushroom / Pommel",
+   "theme": "Turning while circling: spindles, Czechkehr and Stöckli.",
+   "skills": [
+    {
+     "catalogId": "ph-circle",
+     "name": "Circle",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "ph-circle-with-1-4-spindle",
+     "name": "Circle with ¼ spindle",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "ph-circle-with-1-2-spindle-in-one-circle",
+     "name": "Circle with ½ spindle (in one circle)",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG II"
+    },
+    {
+     "catalogId": "ph-1-2-side-travel-with-1-2-spindle",
+     "name": "½ side travel with ½ spindle",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    },
+    {
+     "catalogId": "ph-czechkehr",
+     "name": "Czechkehr",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "ph-direct-stockli",
+     "name": "Direct Stöckli",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "5N SR"
+    }
+   ]
+  },
+  {
+   "id": "ph-travelers",
+   "name": "Travelers",
+   "plainName": "Travels",
+   "scope": "Mushroom / Pommel",
+   "theme": "Moving along the horse while circling.",
+   "skills": [
+    {
+     "catalogId": "ph-single-leg-travel",
+     "name": "Single-leg travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-swiss-hop",
+     "name": "Swiss hop",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG II"
+    },
+    {
+     "catalogId": "ph-1-2-forward-side-travel",
+     "name": "½ forward side travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    },
+    {
+     "catalogId": "ph-1-2-backward-side-travel",
+     "name": "½ backward side travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    },
+    {
+     "catalogId": "ph-1-2-forward-cross-support-travel",
+     "name": "½ forward cross support travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    },
+    {
+     "catalogId": "ph-1-2-backward-cross-support-travel",
+     "name": "½ backward cross support travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    },
+    {
+     "catalogId": "ph-3-3-forward-side-travel",
+     "name": "3/3 forward side travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    },
+    {
+     "catalogId": "ph-3-3-backward-side-travel",
+     "name": "3/3 backward side travel",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    },
+    {
+     "catalogId": "ph-1-2-side-travel-with-1-2-spindle",
+     "name": "½ side travel with ½ spindle",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "7N–10N EG III"
+    }
+   ]
+  },
+  {
+   "id": "ph-russian-whirl",
+   "name": "Russian Whirl",
+   "plainName": "Russians",
+   "scope": "Mushroom / Pommel",
+   "theme": "Russian wendeswings and the Russian to wende dismount.",
+   "skills": [
+    {
+     "catalogId": "ph-circle",
+     "name": "Circle",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "ph-russian-wendeswing-180-360-720-or-1080",
+     "name": "Russian wendeswing: 180°, 360°, 720° or 1080°",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG II"
+    },
+    {
+     "catalogId": "ph-360-russian-to-wende",
+     "name": "360° Russian to wende",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG IV"
+    }
+   ]
+  },
+  {
+   "id": "ph-dismount-gate",
+   "name": "Dismount Gate",
+   "plainName": "Dismounts",
+   "scope": "Mushroom / Pommel",
+   "theme": "Every way off: rear support, leg cut, wende, handstand.",
+   "skills": [
+    {
+     "catalogId": "ph-finish-through-rear-support-and-dismount-from-rear-support",
+     "name": "Finish through rear support and dismount from rear support",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "2N–3N Item"
+    },
+    {
+     "catalogId": "ph-leg-cut-forward-1-4-turn",
+     "name": "Leg cut forward, ¼ turn",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-half-circle-1-4-turn",
+     "name": "Half circle, ¼ turn",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-wende",
+     "name": "Wende",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG IV"
+    },
+    {
+     "catalogId": "ph-360-russian-to-wende",
+     "name": "360° Russian to wende",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG IV"
+    },
+    {
+     "catalogId": "ph-circle-or-flair-to-handstand",
+     "name": "Circle or flair to handstand",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG IV"
+    }
+   ]
+  },
+  {
+   "id": "sr-pendulum",
+   "name": "The Pendulum",
+   "plainName": "Swings",
+   "scope": "Rings",
+   "theme": "Basic swing up to dislocates, inlocates and giants.",
+   "skills": [
+    {
+     "catalogId": "sr-basic-swing",
+     "name": "Basic swing",
+     "event": "Still Rings",
+     "countsAt": "1N–3N SR"
+    },
+    {
+     "catalogId": "sr-swing-to-inverted-hang",
+     "name": "Swing to inverted hang",
+     "event": "Still Rings",
+     "countsAt": "1N–3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-full-swing-to-candlestick-reverse-candlestick-position",
+     "name": "Full swing to candlestick / reverse candlestick position",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-dislocate",
+     "name": "Dislocate",
+     "event": "Still Rings",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "sr-inlocate",
+     "name": "Inlocate",
+     "event": "Still Rings",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "sr-forward-giant-shoulder-stand-to-shoulder-stand",
+     "name": "Forward giant, shoulder stand to shoulder stand",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-backward-giant-shoulder-stand-to-shoulder-stand",
+     "name": "Backward giant, shoulder stand to shoulder stand",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "sr-hang-tight",
+   "name": "Hang Tight",
+   "plainName": "Hangs",
+   "scope": "Rings",
+   "theme": "Pull-up, L and tuck hangs, inverted and German hangs.",
+   "skills": [
+    {
+     "catalogId": "sr-pull-up-hold",
+     "name": "Pull-up hold",
+     "event": "Still Rings",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-l-hang-hold-2-seconds",
+     "name": "L-hang hold, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "2N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-straight-arm-tuck-hang-2-seconds",
+     "name": "Straight-arm tuck hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-l-hang-2-seconds",
+     "name": "Bent-arm L hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-tuck-hang-2-seconds",
+     "name": "Bent-arm tuck hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-inverted-hang-2-seconds",
+     "name": "Inverted hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-german-hang-2-seconds",
+     "name": "German hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "sr-rising",
+   "name": "Rising Up",
+   "plainName": "Kips and uprises",
+   "scope": "Rings",
+   "theme": "From hang to support: muscle-up, kip, back uprise, felge.",
+   "skills": [
+    {
+     "catalogId": "sr-pull-up-hold",
+     "name": "Pull-up hold",
+     "event": "Still Rings",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-muscle-up",
+     "name": "Muscle-up",
+     "event": "Still Rings",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-kip",
+     "name": "Bent-arm kip",
+     "event": "Still Rings",
+     "countsAt": "4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-back-uprise",
+     "name": "Back uprise",
+     "event": "Still Rings",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "sr-felge-with-bent-arms-to-l",
+     "name": "Felge with bent arms to L",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-back-uprise-to-tuck-planche",
+     "name": "Back uprise to tuck planche",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-felge-with-bent-arms-to-tuck-planche",
+     "name": "Felge with bent arms to tuck planche",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "sr-upside-down",
+   "name": "Upside Down",
+   "plainName": "Inversions",
+   "scope": "Rings",
+   "theme": "Inverted hangs to shoulder stands to handstand.",
+   "skills": [
+    {
+     "catalogId": "sr-swing-to-inverted-hang",
+     "name": "Swing to inverted hang",
+     "event": "Still Rings",
+     "countsAt": "1N–3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-inverted-hang-2-seconds",
+     "name": "Inverted hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-german-hang-2-seconds",
+     "name": "German hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-shoulder-stand",
+     "name": "Shoulder stand",
+     "event": "Still Rings",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "sr-press-to-shoulder-stand-2-seconds",
+     "name": "Press to shoulder stand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-lower-from-handstand-to-shoulder-stand-2-seconds",
+     "name": "Lower from handstand to shoulder stand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-handstand-2-seconds",
+     "name": "Handstand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-german-hang-drop",
+     "name": "German hang drop",
+     "event": "Still Rings",
+     "countsAt": "1N–2N SR · 6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "sr-iron-support",
+   "name": "Iron Support",
+   "plainName": "Support strength",
+   "scope": "Rings",
+   "theme": "Support holds to L, tuck planche and straddle press.",
+   "skills": [
+    {
+     "catalogId": "sr-straight-or-tuck-support-2-seconds",
+     "name": "Straight or tuck support, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-l-hold-in-support",
+     "name": "L-hold in support",
+     "event": "Still Rings",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "sr-tuck-planche-2-seconds",
+     "name": "Tuck planche, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-back-uprise-to-tuck-planche",
+     "name": "Back uprise to tuck planche",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-felge-with-bent-arms-to-tuck-planche",
+     "name": "Felge with bent arms to tuck planche",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-straddle-press-to-handstand",
+     "name": "Bent-arm straddle press to handstand",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-handstand-2-seconds",
+     "name": "Handstand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "sr-dismounts",
+   "name": "Ring Exits",
+   "plainName": "Dismounts",
+   "scope": "Rings",
+   "theme": "German hang drop to salto dismounts.",
+   "skills": [
+    {
+     "catalogId": "sr-german-hang-drop",
+     "name": "German hang drop",
+     "event": "Still Rings",
+     "countsAt": "1N–2N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-front-tuck-dismount",
+     "name": "Front tuck dismount",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-salto-dismount-tuck-pike-or-straight",
+     "name": "Salto dismount: tuck, pike or straight",
+     "event": "Still Rings",
+     "countsAt": "3N–5N SR · 6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "vt-handspring-runway",
+   "name": "Handspring Runway",
+   "plainName": "Front handspring vaults",
+   "scope": "Vault",
+   "theme": "Kick to handstand, flat back, then handspring and its twisting versions.",
+   "skills": [
+    {
+     "catalogId": "vt-stretch-jump-underarm-reach-kick-handstand-flat-back-to-resi",
+     "name": "Stretch jump – underarm reach – kick handstand – flat back to resi",
+     "event": "Vault",
+     "countsAt": "1N Vault"
+    },
+    {
+     "catalogId": "vt-handspring-flat-back-to-resi",
+     "name": "Handspring flat back to resi",
+     "event": "Vault",
+     "countsAt": "2N Vault"
+    },
+    {
+     "catalogId": "vt-front-handspring-vault",
+     "name": "Front handspring vault",
+     "event": "Vault",
+     "countsAt": "3N–4N Vault · 5N–6N Choice"
+    },
+    {
+     "catalogId": "vt-201-handspring-yamashita",
+     "name": "201 · Handspring / Yamashita",
+     "event": "Vault",
+     "countsAt": "7N–8N 8.5 · 9N–10N 8.0"
+    },
+    {
+     "catalogId": "vt-202-handspring-1-2-yamashita-1-2",
+     "name": "202 · Handspring ½ / Yamashita ½",
+     "event": "Vault",
+     "countsAt": "7N 9.0 · 8N 8.8 · 9N 8.6 · 10N 8.4"
+    },
+    {
+     "catalogId": "vt-203-handspring-1-1-yamashita-1-1",
+     "name": "203 · Handspring 1/1 / Yamashita 1/1",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-204-handspring-11-2-yamashita-11-2",
+     "name": "204 · Handspring 1½ / Yamashita 1½",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "vt-205-handspring-2-1-yamashita-2-1",
+     "name": "205 · Handspring 2/1 / Yamashita 2/1",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-206-handspring-21-2-yamashita-21-2-tsygankov",
+     "name": "206 · Handspring 2½ / Yamashita 2½ (Tsygankov)",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.8 · 10N 9.6"
+    }
+   ]
+  },
+  {
+   "id": "vt-sideways",
+   "name": "Sideways Rocket",
+   "plainName": "Tsukahara and sideways vaults",
+   "scope": "Vault",
+   "theme": "Handspring sideways and Tsukahara, then Tsuk saltos.",
+   "skills": [
+    {
+     "catalogId": "vt-handspring-sideways-1-4-turn",
+     "name": "Handspring sideways ¼ turn",
+     "event": "Vault",
+     "countsAt": "4N Vault · 5N–6N Choice"
+    },
+    {
+     "catalogId": "vt-301-tsukahara-1-4-flight-off-handspring-sideways-1-4-off",
+     "name": "301 · Tsukahara ¼ flight off / handspring sideways ¼ off",
+     "event": "Vault",
+     "countsAt": "7N–8N 8.5 · 9N–10N 8.0"
+    },
+    {
+     "catalogId": "vt-302-tsukahara-1-2-off-handspring-sideways-3-4-off",
+     "name": "302 · Tsukahara ½ off / handspring sideways ¾ off",
+     "event": "Vault",
+     "countsAt": "7N 9.0 · 8N 8.8 · 9N 8.6 · 10N 8.4"
+    },
+    {
+     "catalogId": "vt-303-tsukahara-1-1-off-handspring-sideways-11-4-off",
+     "name": "303 · Tsukahara 1/1 off / handspring sideways 1¼ off",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-307-tsukahara-tuck",
+     "name": "307 · Tsukahara tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "vt-308-tsukahara-pike-handspring-sideways-1-4-front-pike",
+     "name": "308 · Tsukahara pike / handspring sideways ¼ front pike",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-309-tsukahara-tuck-1-2-handspring-sideways-1-4-front-tuck",
+     "name": "309 · Tsukahara tuck ½ / handspring sideways ¼ front tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-313-tsukahara-layout",
+     "name": "313 · Tsukahara layout",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-119-tsukahara-tuck-1-1-kasamatsu-tuck",
+     "name": "119 · Tsukahara tuck 1/1 / Kasamatsu tuck",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-120-tsukahara-tuck-11-2-kasamatsu-tuck-1-2",
+     "name": "120 · Tsukahara tuck 1½ / Kasamatsu tuck ½",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    }
+   ]
+  },
+  {
+   "id": "vt-yurchenko",
+   "name": "Yurchenko Launch",
+   "plainName": "Roundoff entry vaults",
+   "scope": "Vault",
+   "theme": "Roundoff–back handspring onto the table, then Yurchenko saltos.",
+   "skills": [
+    {
+     "catalogId": "vt-roundoff-back-handspring-vault",
+     "name": "Roundoff – back handspring vault",
+     "event": "Vault",
+     "countsAt": "5N–6N Choice"
+    },
+    {
+     "catalogId": "vt-501-roundoff-back-handspring-flight-off",
+     "name": "501 · Roundoff–back handspring, flight off",
+     "event": "Vault",
+     "countsAt": "7N–8N 8.5 · 9N–10N 8.0"
+    },
+    {
+     "catalogId": "vt-502-roundoff-back-handspring-1-2-off",
+     "name": "502 · Roundoff–back handspring, ½ off",
+     "event": "Vault",
+     "countsAt": "7N 9.0 · 8N 8.8 · 9N 8.6 · 10N 8.4"
+    },
+    {
+     "catalogId": "vt-503-roundoff-back-handspring-1-1-off",
+     "name": "503 · Roundoff–back handspring, 1/1 off",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-507-yurchenko-tuck",
+     "name": "507 · Yurchenko tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "vt-509-yurchenko-pike",
+     "name": "509 · Yurchenko pike",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-508-yurchenko-tuck-1-2-yurchenko-1-2-front-tuck",
+     "name": "508 · Yurchenko tuck ½ / Yurchenko ½ front tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-510-yurchenko-layout",
+     "name": "510 · Yurchenko layout",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-401-yurchenko-tuck-1-1-yurchenko-1-2-front-tuck-1-2",
+     "name": "401 · Yurchenko tuck 1/1 / Yurchenko ½ front tuck ½",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-402-yurchenko-tuck-11-2",
+     "name": "402 · Yurchenko tuck 1½",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    }
+   ]
+  },
+  {
+   "id": "vt-half-on",
+   "name": "Half-On",
+   "plainName": "Roundoff ½ on vaults",
+   "scope": "Vault",
+   "theme": "Roundoff with ½ turn onto the table, then front saltos off.",
+   "skills": [
+    {
+     "catalogId": "vt-513-roundoff-1-2-on-handspring-off",
+     "name": "513 · Roundoff ½ on, handspring off",
+     "event": "Vault",
+     "countsAt": "7N 9.0 · 8N 8.8 · 9N 8.6 · 10N 8.4"
+    },
+    {
+     "catalogId": "vt-514-roundoff-1-2-on-handspring-1-2-off",
+     "name": "514 · Roundoff ½ on, handspring ½ off",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-515-roundoff-1-2-on-handspring-1-1-off",
+     "name": "515 · Roundoff ½ on, handspring 1/1 off",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "vt-516-roundoff-1-2-on-front-tuck",
+     "name": "516 · Roundoff ½ on, front tuck",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.8 · 10N 9.6"
+    },
+    {
+     "catalogId": "vt-517-roundoff-1-2-on-front-pike",
+     "name": "517 · Roundoff ½ on, front pike",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-413-roundoff-1-2-on-front-tuck-1-2-1-2-back-tuck",
+     "name": "413 · Roundoff ½ on, front tuck ½ / ½ back tuck",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-414-roundoff-1-2-on-front-pike-1-2-nemov-1-2-back-pike",
+     "name": "414 · Roundoff ½ on, front pike ½ (Nemov) / ½ back pike",
+     "event": "Vault",
+     "countsAt": "8N 10.0 · 9N 9.9 · 10N 9.7"
+    }
+   ]
+  },
+  {
+   "id": "vt-front-flips",
+   "name": "Front Flip Vaults",
+   "plainName": "Handspring salto vaults",
+   "scope": "Vault",
+   "theme": "Handspring into front tuck and pike saltos.",
+   "skills": [
+    {
+     "catalogId": "vt-front-handspring-vault",
+     "name": "Front handspring vault",
+     "event": "Vault",
+     "countsAt": "3N–4N Vault · 5N–6N Choice"
+    },
+    {
+     "catalogId": "vt-207-handspring-front-tuck",
+     "name": "207 · Handspring front tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-213-handspring-front-pike",
+     "name": "213 · Handspring front pike",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-101-handspring-front-tuck-1-2-cuervo-tuck",
+     "name": "101 · Handspring front tuck ½ / Cuervo tuck",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-107-handspring-front-pike-1-2-cuervo-pike",
+     "name": "107 · Handspring front pike ½ / Cuervo pike",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-102-handspring-front-tuck-1-1-cuervo-tuck-1-2",
+     "name": "102 · Handspring front tuck 1/1 / Cuervo tuck ½",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    }
+   ]
+  },
+  {
+   "id": "vt-twist",
+   "name": "Vault Twister",
+   "plainName": "Twisting vaults",
+   "scope": "Vault",
+   "theme": "Every vault with a twist, from ½ to 2½.",
+   "skills": [
+    {
+     "catalogId": "vt-202-handspring-1-2-yamashita-1-2",
+     "name": "202 · Handspring ½ / Yamashita ½",
+     "event": "Vault",
+     "countsAt": "7N 9.0 · 8N 8.8 · 9N 8.6 · 10N 8.4"
+    },
+    {
+     "catalogId": "vt-302-tsukahara-1-2-off-handspring-sideways-3-4-off",
+     "name": "302 · Tsukahara ½ off / handspring sideways ¾ off",
+     "event": "Vault",
+     "countsAt": "7N 9.0 · 8N 8.8 · 9N 8.6 · 10N 8.4"
+    },
+    {
+     "catalogId": "vt-502-roundoff-back-handspring-1-2-off",
+     "name": "502 · Roundoff–back handspring, ½ off",
+     "event": "Vault",
+     "countsAt": "7N 9.0 · 8N 8.8 · 9N 8.6 · 10N 8.4"
+    },
+    {
+     "catalogId": "vt-514-roundoff-1-2-on-handspring-1-2-off",
+     "name": "514 · Roundoff ½ on, handspring ½ off",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-203-handspring-1-1-yamashita-1-1",
+     "name": "203 · Handspring 1/1 / Yamashita 1/1",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-303-tsukahara-1-1-off-handspring-sideways-11-4-off",
+     "name": "303 · Tsukahara 1/1 off / handspring sideways 1¼ off",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-503-roundoff-back-handspring-1-1-off",
+     "name": "503 · Roundoff–back handspring, 1/1 off",
+     "event": "Vault",
+     "countsAt": "7N 9.8 · 8N 9.6 · 9N 9.3 · 10N 9.0"
+    },
+    {
+     "catalogId": "vt-515-roundoff-1-2-on-handspring-1-1-off",
+     "name": "515 · Roundoff ½ on, handspring 1/1 off",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "vt-101-handspring-front-tuck-1-2-cuervo-tuck",
+     "name": "101 · Handspring front tuck ½ / Cuervo tuck",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-107-handspring-front-pike-1-2-cuervo-pike",
+     "name": "107 · Handspring front pike ½ / Cuervo pike",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-309-tsukahara-tuck-1-2-handspring-sideways-1-4-front-tuck",
+     "name": "309 · Tsukahara tuck ½ / handspring sideways ¼ front tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-508-yurchenko-tuck-1-2-yurchenko-1-2-front-tuck",
+     "name": "508 · Yurchenko tuck ½ / Yurchenko ½ front tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-413-roundoff-1-2-on-front-tuck-1-2-1-2-back-tuck",
+     "name": "413 · Roundoff ½ on, front tuck ½ / ½ back tuck",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-414-roundoff-1-2-on-front-pike-1-2-nemov-1-2-back-pike",
+     "name": "414 · Roundoff ½ on, front pike ½ (Nemov) / ½ back pike",
+     "event": "Vault",
+     "countsAt": "8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-204-handspring-11-2-yamashita-11-2",
+     "name": "204 · Handspring 1½ / Yamashita 1½",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "vt-102-handspring-front-tuck-1-1-cuervo-tuck-1-2",
+     "name": "102 · Handspring front tuck 1/1 / Cuervo tuck ½",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-119-tsukahara-tuck-1-1-kasamatsu-tuck",
+     "name": "119 · Tsukahara tuck 1/1 / Kasamatsu tuck",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-401-yurchenko-tuck-1-1-yurchenko-1-2-front-tuck-1-2",
+     "name": "401 · Yurchenko tuck 1/1 / Yurchenko ½ front tuck ½",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-120-tsukahara-tuck-11-2-kasamatsu-tuck-1-2",
+     "name": "120 · Tsukahara tuck 1½ / Kasamatsu tuck ½",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-205-handspring-2-1-yamashita-2-1",
+     "name": "205 · Handspring 2/1 / Yamashita 2/1",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-402-yurchenko-tuck-11-2",
+     "name": "402 · Yurchenko tuck 1½",
+     "event": "Vault",
+     "countsAt": "8N–9N 10.0 · 10N 9.8"
+    },
+    {
+     "catalogId": "vt-206-handspring-21-2-yamashita-21-2-tsygankov",
+     "name": "206 · Handspring 2½ / Yamashita 2½ (Tsygankov)",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.8 · 10N 9.6"
+    }
+   ]
+  },
+  {
+   "id": "pb-upper-arm",
+   "name": "Upper-Arm Base",
+   "plainName": "Upper-arm skills",
+   "scope": "Parallel Bars",
+   "theme": "Tuck holds and swings on the upper arms, casts, rolls and shoulder stand.",
+   "skills": [
+    {
+     "catalogId": "pb-upper-arm-tuck-hold",
+     "name": "Upper-arm tuck hold",
+     "event": "Parallel Bars",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-upper-arm-swing",
+     "name": "Upper-arm swing",
+     "event": "Parallel Bars",
+     "countsAt": "2N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-upper-arm-pike-cast-forward",
+     "name": "Upper-arm pike, cast forward",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-upper-arm-forward-roll",
+     "name": "Upper-arm forward roll",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-upper-arm-backward-roll",
+     "name": "Upper-arm backward roll",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-upper-arm-swing-backward-to-shoulder-stand-2-seconds",
+     "name": "Upper-arm swing backward to shoulder stand, 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-front-toss-to-upper-arms",
+     "name": "Front toss to upper arms",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-handstand-forward-roll-to-upper-arm",
+     "name": "Handstand forward roll to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "pb-support-swing",
+   "name": "Support Swing",
+   "plainName": "Support and swings",
+   "scope": "Parallel Bars",
+   "theme": "Support holds and L's, swings rising to a swing handstand.",
+   "skills": [
+    {
+     "catalogId": "pb-support-swing",
+     "name": "Support swing",
+     "event": "Parallel Bars",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-tuck-hold",
+     "name": "Tuck hold",
+     "event": "Parallel Bars",
+     "countsAt": "2N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-l-hold",
+     "name": "L-hold",
+     "event": "Parallel Bars",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "pb-backswing-45-above-horizontal",
+     "name": "Backswing 45° above horizontal",
+     "event": "Parallel Bars",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "pb-straddle-front-support-hold-straddle-l-2-seconds",
+     "name": "Straddle front support hold (straddle L), 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-shoulder-stand-2-seconds",
+     "name": "Shoulder stand, 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-swing-handstand-held",
+     "name": "Swing handstand, held",
+     "event": "Parallel Bars",
+     "countsAt": "5N SR"
+    }
+   ]
+  },
+  {
+   "id": "pb-long-hang",
+   "name": "Long-Hang Kips",
+   "plainName": "Kips",
+   "scope": "Parallel Bars",
+   "theme": "Tap swings to kips: A kip, glide kip, drop kips, straddle up.",
+   "skills": [
+    {
+     "catalogId": "pb-long-hang-tap-swing",
+     "name": "Long-hang tap swing",
+     "event": "Parallel Bars",
+     "countsAt": "1N–2N SR"
+    },
+    {
+     "catalogId": "pb-full-long-hang-swing-45-above-horizontal",
+     "name": "Full long-hang swing, 45° above horizontal",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-kip-to-upper-arm-or-a-kip",
+     "name": "Kip to upper arm or A kip",
+     "event": "Parallel Bars",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-a-kip",
+     "name": "A kip",
+     "event": "Parallel Bars",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "pb-glide-kip-to-straddle-sit",
+     "name": "Glide kip to straddle sit",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-drop-kip-to-upper-arm",
+     "name": "Drop kip to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-drop-kip-to-support",
+     "name": "Drop kip to support",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-straddle-up",
+     "name": "Straddle up",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "pb-uprises",
+   "name": "Uprise Ladder",
+   "plainName": "Uprises",
+   "scope": "Parallel Bars",
+   "theme": "Front and back uprises, Moy, basket and giant to upper arm.",
+   "skills": [
+    {
+     "catalogId": "pb-straddle-front-uprise",
+     "name": "Straddle front uprise",
+     "event": "Parallel Bars",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-back-uprise",
+     "name": "Back uprise",
+     "event": "Parallel Bars",
+     "countsAt": "4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-a-front-uprise",
+     "name": "A front uprise",
+     "event": "Parallel Bars",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "pb-uprise-to-upper-arm",
+     "name": "Uprise to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-moy-to-upper-arm-or-support",
+     "name": "Moy to upper arm or support",
+     "event": "Parallel Bars",
+     "countsAt": "5N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-basket-to-upper-arm",
+     "name": "Basket to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-giant-to-upper-arm",
+     "name": "Giant to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "pb-rolls",
+   "name": "Bar Rolls",
+   "plainName": "Rolls on bars",
+   "scope": "Parallel Bars",
+   "theme": "Rolling forward and backward on the bars.",
+   "skills": [
+    {
+     "catalogId": "pb-upper-arm-forward-roll",
+     "name": "Upper-arm forward roll",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-upper-arm-backward-roll",
+     "name": "Upper-arm backward roll",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-shoulder-stand-2-seconds",
+     "name": "Shoulder stand, 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-upper-arm-swing-backward-to-shoulder-stand-2-seconds",
+     "name": "Upper-arm swing backward to shoulder stand, 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-handstand-forward-roll-to-upper-arm",
+     "name": "Handstand forward roll to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "pb-exits",
+   "name": "Bar Exits",
+   "plainName": "Dismounts",
+   "scope": "Parallel Bars",
+   "theme": "Flank and drop dismounts up to saltos.",
+   "skills": [
+    {
+     "catalogId": "pb-flank-dismount",
+     "name": "Flank dismount",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-drop-dismount-from-backward-swing",
+     "name": "Drop dismount from backward swing",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-drop-dismount-from-cast",
+     "name": "Drop dismount from cast",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-wende-dismount",
+     "name": "Wende dismount",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-stutz-1-2-dismount",
+     "name": "Stutz ½ dismount",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-support-swing-forward-back-tuck-off-the-side",
+     "name": "Support swing forward, back tuck off the side",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-support-swing-backward-front-tuck-off-the-side",
+     "name": "Support swing backward, front tuck off the side",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-long-hang-swing-forward-back-tuck-off-the-end",
+     "name": "Long-hang swing forward, back tuck off the end",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-salto-dismount-tuck-pike-or-straight",
+     "name": "Salto dismount: tuck, pike or straight",
+     "event": "Parallel Bars",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "pb-dismount-at-least-super-skill-value",
+     "name": "Dismount (at least Super Skill value)",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR"
+    }
+   ]
+  },
+  {
+   "id": "hb-swing-turn",
+   "name": "Swing and Turn",
+   "plainName": "Hangs, swings and turns",
+   "scope": "High Bar",
+   "theme": "Hang and tap swing, then turns and back uprise.",
+   "skills": [
+    {
+     "catalogId": "hb-pull-up-hold",
+     "name": "Pull-up hold",
+     "event": "High Bar",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-two-tap-swings",
+     "name": "Two tap swings",
+     "event": "High Bar",
+     "countsAt": "2N SR"
+    },
+    {
+     "catalogId": "hb-full-tap-swing-hollow-body-at-45-each-side",
+     "name": "Full tap swing, hollow body at 45° each side",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-tap-swing-1-2-turn",
+     "name": "Tap swing ½ turn",
+     "event": "High Bar",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "hb-hanging-1-2-turn",
+     "name": "Hanging ½ turn",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-swing-1-2-turn-above-horizontal",
+     "name": "Swing ½ turn above horizontal",
+     "event": "High Bar",
+     "countsAt": "5N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-back-uprise-to-horizontal",
+     "name": "Back uprise to horizontal",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "hb-circle-up",
+   "name": "Circle Up",
+   "plainName": "Mounts, casts and circles",
+   "scope": "High Bar",
+   "theme": "Pullover, casts and back hip circle, then kip and free hips.",
+   "skills": [
+    {
+     "catalogId": "hb-spotted-pullover",
+     "name": "Spotted pullover",
+     "event": "High Bar",
+     "countsAt": "1N SR"
+    },
+    {
+     "catalogId": "hb-pullover",
+     "name": "Pullover",
+     "event": "High Bar",
+     "countsAt": "2N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-cast-45-below-horizontal",
+     "name": "Cast 45° below horizontal",
+     "event": "High Bar",
+     "countsAt": "1N SR"
+    },
+    {
+     "catalogId": "hb-back-hip-circle",
+     "name": "Back hip circle",
+     "event": "High Bar",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-cast-to-horizontal",
+     "name": "Cast to horizontal",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-spotted-kip-or-a-kip",
+     "name": "Spotted kip or A kip",
+     "event": "High Bar",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "hb-free-hip-to-horizontal",
+     "name": "Free hip to horizontal",
+     "event": "High Bar",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "hb-free-hip-circle-below-horizontal-to-below-horizontal",
+     "name": "Free hip circle, below horizontal to below horizontal",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-undershoot-hollow-body-throughout",
+     "name": "Undershoot, hollow body throughout",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "hb-hop-flight",
+   "name": "Hop and Flight",
+   "plainName": "Hops and releases",
+   "scope": "High Bar",
+   "theme": "Grip changes and hops, building to releases and regrasps.",
+   "skills": [
+    {
+     "catalogId": "hb-double-hand-hop",
+     "name": "Double-hand hop",
+     "event": "High Bar",
+     "countsAt": "2N–3N SR"
+    },
+    {
+     "catalogId": "hb-undergrip-hop-to-overgrip",
+     "name": "Undergrip hop to overgrip",
+     "event": "High Bar",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "hb-hop-from-any-grip-to-another-grip-above-horizontal",
+     "name": "Hop from any grip to another grip, above horizontal",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-straddle-cut-and-regrasp",
+     "name": "Straddle cut and regrasp",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-back-swing-two-hand-release-and-regrasp",
+     "name": "Back swing two-hand release and regrasp",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "hb-giants",
+   "name": "Giant Galaxy",
+   "plainName": "Giants, Stalders and Endos",
+   "scope": "High Bar",
+   "theme": "Baby giants to ¾ giants, Stalders and Endos.",
+   "skills": [
+    {
+     "catalogId": "hb-backward-baby-giant-to-support",
+     "name": "Backward baby giant to support",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-forward-baby-giant-to-support",
+     "name": "Forward baby giant to support",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-backward-3-4-giant",
+     "name": "Backward ¾ giant",
+     "event": "High Bar",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "hb-forward-3-4-giant-to-hop",
+     "name": "Forward ¾ giant to hop",
+     "event": "High Bar",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "hb-swing-with-1-2-straddle-stalder",
+     "name": "Swing with ½ straddle Stalder",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-swing-with-1-2-pike-stalder",
+     "name": "Swing with ½ pike Stalder",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-straddle-stalder-circle-support-to-support",
+     "name": "Straddle Stalder circle, support to support",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-full-endo-circle",
+     "name": "Full Endo circle",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "hb-exits",
+   "name": "High Bar Exits",
+   "plainName": "Dismounts",
+   "scope": "High Bar",
+   "theme": "Drop and undershoot dismounts up to flyaways and saltos.",
+   "skills": [
+    {
+     "catalogId": "hb-drop-from-back-swing",
+     "name": "Drop from back swing",
+     "event": "High Bar",
+     "countsAt": "1N–3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-undershoot-dismount-to-stand",
+     "name": "Undershoot dismount to stand",
+     "event": "High Bar",
+     "countsAt": "1N–3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-front-swing-1-2-turn-dismount",
+     "name": "Front swing ½ turn dismount",
+     "event": "High Bar",
+     "countsAt": "1N–3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-front-tuck-flyaway",
+     "name": "Front tuck flyaway",
+     "event": "High Bar",
+     "countsAt": "1N–3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-salto-dismount-tuck-pike-or-straight",
+     "name": "Salto dismount: tuck, pike or straight",
+     "event": "High Bar",
+     "countsAt": "4N–5N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-dismount-at-least-super-skill-value",
+     "name": "Dismount (at least Super Skill value)",
+     "event": "High Bar",
+     "countsAt": "1N–3N SR"
+    }
+   ]
+  },
+  {
+   "id": "aa-handstand",
+   "name": "Handstand Everywhere",
+   "plainName": "Handstands, all events",
+   "scope": "All-around",
+   "theme": "The handstand on floor, vault, rings, parallel bars and pommel.",
+   "skills": [
+    {
+     "catalogId": "fx-headstand-hold",
+     "name": "Headstand hold",
+     "event": "Floor Exercise",
+     "countsAt": "2N SR"
+    },
+    {
+     "catalogId": "fx-handstand-no-hold",
+     "name": "Handstand, no hold",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-press-headstand",
+     "name": "Press headstand",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-kick-handstand-1-2-turn",
+     "name": "Kick handstand ½ turn",
+     "event": "Floor Exercise",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "fx-handstand-forward-roll",
+     "name": "Handstand forward roll",
+     "event": "Floor Exercise",
+     "countsAt": "2N SR"
+    },
+    {
+     "catalogId": "vt-stretch-jump-underarm-reach-kick-handstand-flat-back-to-resi",
+     "name": "Stretch jump – underarm reach – kick handstand – flat back to resi",
+     "event": "Vault",
+     "countsAt": "1N Vault"
+    },
+    {
+     "catalogId": "pb-swing-handstand-held",
+     "name": "Swing handstand, held",
+     "event": "Parallel Bars",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "pb-handstand-forward-roll-to-upper-arm",
+     "name": "Handstand forward roll to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-lower-from-handstand-to-shoulder-stand-2-seconds",
+     "name": "Lower from handstand to shoulder stand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-straddle-press-to-handstand",
+     "name": "Bent-arm straddle press to handstand",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-handstand-2-seconds",
+     "name": "Handstand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "ph-circle-or-flair-to-handstand",
+     "name": "Circle or flair to handstand",
+     "event": "Mushroom / Pommel Horse",
+     "countsAt": "6N–10N EG IV"
+    }
+   ]
+  },
+  {
+   "id": "aa-salto",
+   "name": "Salto Sky",
+   "plainName": "Saltos, all events",
+   "scope": "All-around",
+   "theme": "Every flip: floor saltos, dismounts and salto vaults.",
+   "skills": [
+    {
+     "catalogId": "pb-long-hang-swing-forward-back-tuck-off-the-end",
+     "name": "Long-hang swing forward, back tuck off the end",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-support-swing-forward-back-tuck-off-the-side",
+     "name": "Support swing forward, back tuck off the side",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-support-swing-backward-front-tuck-off-the-side",
+     "name": "Support swing backward, front tuck off the side",
+     "event": "Parallel Bars",
+     "countsAt": "1N–4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-front-tuck-flyaway",
+     "name": "Front tuck flyaway",
+     "event": "High Bar",
+     "countsAt": "1N–3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-front-tuck-dismount",
+     "name": "Front tuck dismount",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-salto-tuck-pike-or-straight",
+     "name": "Salto: tuck, pike or straight",
+     "event": "Floor Exercise",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "pb-salto-dismount-tuck-pike-or-straight",
+     "name": "Salto dismount: tuck, pike or straight",
+     "event": "Parallel Bars",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "hb-salto-dismount-tuck-pike-or-straight",
+     "name": "Salto dismount: tuck, pike or straight",
+     "event": "High Bar",
+     "countsAt": "4N–5N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-salto-dismount-tuck-pike-or-straight",
+     "name": "Salto dismount: tuck, pike or straight",
+     "event": "Still Rings",
+     "countsAt": "3N–5N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-back-salto-t-p-s-rebound-1-1-turn",
+     "name": "Back salto (T/P/S), rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-front-salto-t-p-s-rebound-1-1-turn",
+     "name": "Front salto (T/P/S), rebound 1/1 turn",
+     "event": "Floor Exercise",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "fx-roundoff-back-handspring-back-salto-t-p-s",
+     "name": "Roundoff – back handspring – back salto (T/P/S)",
+     "event": "Floor Exercise",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "vt-207-handspring-front-tuck",
+     "name": "207 · Handspring front tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.9 · 9N 9.6 · 10N 9.4"
+    },
+    {
+     "catalogId": "vt-213-handspring-front-pike",
+     "name": "213 · Handspring front pike",
+     "event": "Vault",
+     "countsAt": "7N–8N 10.0 · 9N 9.9 · 10N 9.7"
+    },
+    {
+     "catalogId": "vt-307-tsukahara-tuck",
+     "name": "307 · Tsukahara tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "vt-507-yurchenko-tuck",
+     "name": "507 · Yurchenko tuck",
+     "event": "Vault",
+     "countsAt": "7N 10.0 · 8N 9.8 · 9N 9.4 · 10N 9.2"
+    },
+    {
+     "catalogId": "fx-salto-with-1-2-twist-t-p-s",
+     "name": "Salto with ½ twist (T/P/S)",
+     "event": "Floor Exercise",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "fx-single-salto-with-full-twist-or-more",
+     "name": "Single salto with full twist (or more)",
+     "event": "Floor Exercise",
+     "countsAt": "6N–10N EG IV"
+    }
+   ]
+  },
+  {
+   "id": "aa-kip",
+   "name": "The Kip Family",
+   "plainName": "Kips, all events",
+   "scope": "All-around",
+   "theme": "Kips on high bar, parallel bars and rings.",
+   "skills": [
+    {
+     "catalogId": "hb-spotted-kip-or-a-kip",
+     "name": "Spotted kip or A kip",
+     "event": "High Bar",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "pb-kip-to-upper-arm-or-a-kip",
+     "name": "Kip to upper arm or A kip",
+     "event": "Parallel Bars",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-a-kip",
+     "name": "A kip",
+     "event": "Parallel Bars",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "pb-glide-kip-to-straddle-sit",
+     "name": "Glide kip to straddle sit",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-drop-kip-to-upper-arm",
+     "name": "Drop kip to upper arm",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-drop-kip-to-support",
+     "name": "Drop kip to support",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-kip",
+     "name": "Bent-arm kip",
+     "event": "Still Rings",
+     "countsAt": "4N SR · 6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "aa-l-shape",
+   "name": "L-Shape",
+   "plainName": "Compression, all events",
+   "scope": "All-around",
+   "theme": "L-sits and pike holds on every event.",
+   "skills": [
+    {
+     "catalogId": "fx-l-hold-straddle-or-pike",
+     "name": "L-hold, straddle or pike",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-l-hold",
+     "name": "L-hold",
+     "event": "Parallel Bars",
+     "countsAt": "3N SR"
+    },
+    {
+     "catalogId": "sr-l-hold-in-support",
+     "name": "L-hold in support",
+     "event": "Still Rings",
+     "countsAt": "4N SR"
+    },
+    {
+     "catalogId": "sr-l-hang-hold-2-seconds",
+     "name": "L-hang hold, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "2N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-straddle-front-support-hold-straddle-l-2-seconds",
+     "name": "Straddle front support hold (straddle L), 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-l-hang-2-seconds",
+     "name": "Bent-arm L hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-felge-with-bent-arms-to-l",
+     "name": "Felge with bent arms to L",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "aa-shoulder-stand",
+   "name": "Shoulder Stand",
+   "plainName": "Shoulder stands, all events",
+   "scope": "All-around",
+   "theme": "Candlestick on floor to shoulder stands on rings and parallel bars.",
+   "skills": [
+    {
+     "catalogId": "fx-candlestick",
+     "name": "Candlestick",
+     "event": "Floor Exercise",
+     "countsAt": "4N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-shoulder-stand",
+     "name": "Shoulder stand",
+     "event": "Still Rings",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "pb-upper-arm-swing-backward-to-shoulder-stand-2-seconds",
+     "name": "Upper-arm swing backward to shoulder stand, 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "pb-shoulder-stand-2-seconds",
+     "name": "Shoulder stand, 2 seconds",
+     "event": "Parallel Bars",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-press-to-shoulder-stand-2-seconds",
+     "name": "Press to shoulder stand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-lower-from-handstand-to-shoulder-stand-2-seconds",
+     "name": "Lower from handstand to shoulder stand, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-full-swing-to-candlestick-reverse-candlestick-position",
+     "name": "Full swing to candlestick / reverse candlestick position",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-forward-giant-shoulder-stand-to-shoulder-stand",
+     "name": "Forward giant, shoulder stand to shoulder stand",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-backward-giant-shoulder-stand-to-shoulder-stand",
+     "name": "Backward giant, shoulder stand to shoulder stand",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "aa-back-uprise",
+   "name": "Back Uprise",
+   "plainName": "Back uprises, all events",
+   "scope": "All-around",
+   "theme": "The back uprise on rings, parallel bars and high bar.",
+   "skills": [
+    {
+     "catalogId": "sr-back-uprise",
+     "name": "Back uprise",
+     "event": "Still Rings",
+     "countsAt": "5N SR"
+    },
+    {
+     "catalogId": "pb-back-uprise",
+     "name": "Back uprise",
+     "event": "Parallel Bars",
+     "countsAt": "4N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-back-uprise-to-horizontal",
+     "name": "Back uprise to horizontal",
+     "event": "High Bar",
+     "countsAt": "6N–9N Super Skill"
+    }
+   ]
+  },
+  {
+   "id": "aa-strength",
+   "name": "Pull Power",
+   "plainName": "Pulling strength, all events",
+   "scope": "All-around",
+   "theme": "Pull-up holds and bent-arm hangs that build pulling strength.",
+   "skills": [
+    {
+     "catalogId": "sr-pull-up-hold",
+     "name": "Pull-up hold",
+     "event": "Still Rings",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "hb-pull-up-hold",
+     "name": "Pull-up hold",
+     "event": "High Bar",
+     "countsAt": "1N SR · 6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-tuck-hang-2-seconds",
+     "name": "Bent-arm tuck hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-bent-arm-l-hang-2-seconds",
+     "name": "Bent-arm L hang, 2 seconds",
+     "event": "Still Rings",
+     "countsAt": "6N–9N Super Skill"
+    },
+    {
+     "catalogId": "sr-muscle-up",
+     "name": "Muscle-up",
+     "event": "Still Rings",
+     "countsAt": "3N SR · 6N–9N Super Skill"
+    }
+   ]
+  }
+ ]
+}

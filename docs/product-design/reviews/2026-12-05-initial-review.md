@@ -1,5 +1,7 @@
 # Initial render and review record · 5 Dec 2026
 
+**Historical record.** V1 has been retired and its URLs below are retained only as capture provenance. Use [Study 02](../prototypes/floor-sky-v2/index.html) and its [current review matrix](2026-12-06-floor-sky-v2-prototype.md) for the consolidated prototype.
+
 **Draft QA.** Approved local preview only. Fresh anonymous Chromium through the preview helper; no clicks, account credentials, live user data, scripted evaluation or form submissions. This checks initial rendering and page width, not task completion or accessibility.
 
 ## Capture inventory

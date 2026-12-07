@@ -28,9 +28,9 @@ The route through a family is optional. Search, focus and exact notifications ma
 | Competitive record | Rec equivalent (not competition) | Proposed mark and wording |
 |---|---|---|
 | No saved stage: Not started | Not started | Static outlined star; a missing historical record uses “Unknown,” not the same glyph. |
-| `learn`: Learning | Introduced | Outline with small internal sparkle, optionally a single soft twinkle; text always visible. |
+| `learn`: Learning | Introduced | Outline with a small static spark; keep the textual stage in the list and detail. |
 | `prac`: Practicing | Learning | Filled star with restrained glow; not evidence of a dated practice or readiness. |
-| Verified current `comp`: Competing | Star Skill | Gold with check and the existing, mode-specific signed label. Request copy approval for “Competition-ready”; keep it out until stakeholders resolve the distinction. Protected guardians and linked coaches already sign with PIN, so only demonstrate coach-issued examples in the prototype and do not misdescribe production as coach-exclusive. Legacy Rec approvals remain read-only and do not turn into Competitive gold. |
+| Verified current `comp`: Competing | Star Skill | Larger solid gold four-point star without a check, with the existing mode-specific signed label. Request copy approval for “Competition-ready”; keep it out until stakeholders resolve the distinction. Protected guardians and linked coaches already sign with PIN; do not misdescribe production as coach-exclusive. Legacy Rec approvals remain read-only and do not turn into Competitive gold. |
 
 Supervision uses dashed **outer** ring plus “With coach”; training focus uses text/flag; neighbor/exploration emphasis is neither. Do not make gold available through self-report, reward taps, or practice entries. Never use rank, public comparisons, streaks, punitive losses, or urgency tied to injury/rest. A participation recap, if separately approved, can say “Practiced in 8 of the last 10 weeks”; no judgment for missing weeks. Celebrations may eventually recognize first verified event sign-off, family completion and verified advancement, each requiring an approved rule and dated evidence. See [criteria and gates](../curriculum-and-evidence.md).
 

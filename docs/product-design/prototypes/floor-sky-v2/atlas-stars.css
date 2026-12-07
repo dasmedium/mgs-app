@@ -1,0 +1,153 @@
+/* Atlas skill-star ink and geometry. Scoped to the event surfaces. */
+#event-page {
+  --atlas-star-slate: #a5b2ce;
+  --atlas-star-mint: #a5e9d7;
+  --atlas-star-gold: #ffe19b;
+  --atlas-contour-gold: #eec978;
+  --atlas-contour-tint: #ffe19b08;
+  --atlas-halo-setting: .3;
+  --atlas-display-star: clamp(2.125rem, 5vw, 3.25rem);
+}
+
+.atlas-star-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.atlas-star-point {
+  fill: none;
+  stroke: var(--atlas-star-slate);
+  stroke-width: 1.4;
+  stroke-linejoin: miter;
+}
+
+.atlas-star--prac .atlas-star-point {
+  fill: var(--atlas-star-mint);
+  stroke-width: 1.65;
+}
+.atlas-star--comp .atlas-star-point {
+  fill: var(--atlas-star-gold);
+  stroke: var(--atlas-star-gold);
+  stroke-width: 1.6;
+}
+
+.atlas-star-spark { fill: var(--atlas-star-slate); }
+
+.atlas-halo-learn { stop-color: var(--atlas-star-slate); }
+.atlas-halo-prac { stop-color: var(--atlas-star-mint); }
+.atlas-halo-comp { stop-color: var(--atlas-star-gold); }
+.atlas-star--learn { --atlas-halo-stage: .24; }
+.atlas-star--prac { --atlas-halo-stage: .52; }
+.atlas-star--comp { --atlas-halo-stage: .8; }
+.atlas-star-halo { opacity: calc(var(--atlas-halo-setting) * var(--atlas-halo-stage)); }
+
+.atlas-contour {
+  fill: none;
+  stroke: var(--atlas-star-slate);
+  stroke-width: 1.15;
+  stroke-opacity: .57;
+  stroke-linejoin: miter;
+}
+
+.atlas-contour--gold {
+  stroke: var(--atlas-contour-gold);
+  stroke-width: 2;
+  stroke-opacity: 1;
+}
+
+.atlas-contoured {
+  position: relative;
+  isolation: isolate;
+}
+
+.atlas-contoured.family-stars {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.atlas-family-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.atlas-award-icon .atlas-contour {
+  fill: var(--atlas-contour-tint);
+  stroke-width: 1.75;
+}
+
+.constellation-node[data-star-skill] {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: .125rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.constellation-node[data-star-skill]:hover,
+.constellation-node[data-star-skill]:focus-visible {
+  background: var(--surface);
+}
+
+.constellation-node[data-star-skill]:hover .constellation-name,
+.constellation-node[data-star-skill]:focus-visible .constellation-name {
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+#member-list:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+@container atlas-star-chart (max-width: 170px) {
+  /* Room for native targets under unusually narrow or enlarged text settings. */
+  .constellation-map {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 52px), 1fr));
+    column-gap: 8px;
+  }
+
+  .constellation-node[data-star-skill] {
+    grid-area: auto;
+    margin-block-start: 0;
+  }
+}
+
+.constellation-node .glyph {
+  display: block;
+  width: var(--atlas-display-star);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.atlas-catalog-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.atlas-catalog-stage .glyph {
+  width: 22px;
+  height: 22px;
+}
+
+@media (forced-colors: active) {
+  .atlas-star, .atlas-contour { forced-color-adjust: none; }
+  .atlas-star-halo { display: none; }
+  .atlas-star-point { stroke: CanvasText; }
+  .atlas-star--prac .atlas-star-point,
+  .atlas-star--comp .atlas-star-point { fill: CanvasText; stroke: CanvasText; }
+  .atlas-star-spark { fill: CanvasText; }
+  .atlas-contour { stroke: CanvasText; stroke-opacity: 1; }
+  .atlas-contour--gold { stroke-width: 2.5; }
+  .atlas-award-icon .atlas-contour { fill: none; }
+}

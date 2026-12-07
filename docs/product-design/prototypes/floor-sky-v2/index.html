@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Gymnastics Universe · Study 02 · Design prototype</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="atlas-stars.css">
+  <script defer src="fixtures.js"></script>
+  <script defer src="atlas-stars.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/>
+          <path d="M16 3l2.4 10.6L29 16l-10.6 2.4L16 29l-2.4-10.6L3 16l10.6-2.4Z" fill="currentColor"/>
+        </svg>
+        <span class="brand-name">Gymnastics Universe <span class="brand-study">Study 02</span></span>
+      </div>
+      <nav class="primary-nav" aria-label="Prototype views">
+        <button id="nav-universe" class="universe-link" type="button" aria-current="page">Universe</button>
+        <div class="view-switch" id="view-switch" role="group" aria-label="Event views" hidden>
+          <button id="view-sky" type="button" aria-pressed="true">Sky</button>
+          <button id="view-catalog" type="button" aria-pressed="false">List</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <div class="demo-bar">
+    <div class="shell demo-inner">
+      <p class="demo-label"><strong>Prototype</strong><span>Fictional athlete · unapproved content · no data leaves this page</span></p>
+      <div class="scenario-wrap" id="scenario-wrap" hidden>
+        <label class="scenario-control" for="scenario">Scenario
+          <select id="scenario">
+            <option value="floor">Floor · example target</option>
+            <option value="notarget">Floor · no verified target</option>
+            <option value="rec">Rec · Star Skills</option>
+          </select>
+        </label>
+      </div>
+      <button class="text-button" id="reset" type="button">Reset demo</button>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="shell"><p class="gate">This prototype needs JavaScript to render the scenarios. The source and <a href="README.md">prototype notes</a> remain readable without it.</p></div>
+  </noscript>
+
+  <main id="main" class="shell" tabindex="-1">
+    <section id="universe-view" aria-labelledby="universe-title"></section>
+
+    <div id="event-page" hidden>
+    <svg class="atlas-star-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="atlas-halo-learn">
+          <stop class="atlas-halo-learn" offset="0"/>
+          <stop class="atlas-halo-learn" offset=".53" stop-opacity=".72"/>
+          <stop class="atlas-halo-learn" offset="1" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="atlas-halo-prac">
+          <stop class="atlas-halo-prac" offset="0"/>
+          <stop class="atlas-halo-prac" offset=".53" stop-opacity=".72"/>
+          <stop class="atlas-halo-prac" offset="1" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="atlas-halo-comp">
+          <stop class="atlas-halo-comp" offset="0"/>
+          <stop class="atlas-halo-comp" offset=".53" stop-opacity=".72"/>
+          <stop class="atlas-halo-comp" offset="1" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+    </svg>
+    <section class="event-head" aria-labelledby="event-title">
+      <div class="event-copy">
+        <p class="kicker" id="event-kicker">Competitive · synthetic</p>
+        <h1 id="event-title" tabindex="-1">Floor exercise</h1>
+        <p class="athlete" id="athlete">Sam K. · fictional profile</p>
+        <p class="target-line" id="target-line">Example target</p>
+      </div>
+      <div class="event-side">
+        <div id="event-measure"></div>
+        <p class="event-sets" id="event-sets"></p>
+      </div>
+    </section>
+
+    <p class="gate" id="gate-text"></p>
+    <details class="gate-why">
+      <summary>Why this number?</summary>
+      <div id="gate-detail"></div>
+    </details>
+
+    <div id="preview-view" hidden></div>
+
+    <div id="sky-view">
+      <div class="sky-layout" id="sky-layout">
+        <section class="panel map-panel" aria-labelledby="map-title">
+          <div class="panel-head">
+            <div><p class="kicker">Whole event</p><h2 id="map-title" tabindex="-1">Floor sky</h2></div>
+            <p class="panel-meta">11 sets · 64 placements · draft</p>
+          </div>
+          <p class="panel-help" id="map-help">Choose a set, then select a star to open its skill. Outlines mark collections, not links between skills.</p>
+          <a class="skip-inline" href="#family-title">Skip map to family detail</a>
+          <div class="sky-map" id="sky-map" role="group" aria-label="Floor constellations, 11 sets" aria-describedby="map-help"></div>
+          <p class="map-foot">Decorative stars show member stage; the count and family list are authoritative. A gold perimeter appears only when the example rule is complete. No arrows: membership is not a training order.</p>
+        </section>
+
+        <section class="panel family-panel" id="family-panel" aria-labelledby="family-title">
+          <div class="family-head">
+            <div>
+              <p class="kicker">Selected set</p>
+              <h2 id="family-title" tabindex="-1" aria-describedby="family-status">The Roundoff Arc</h2>
+              <p class="family-plain" id="family-plain"></p>
+            </div>
+            <button class="text-button" type="button" data-action="back-to-map">Back to set list</button>
+          </div>
+          <p class="family-status" id="family-status"></p>
+          <a class="skip-inline" href="#member-list">Skip stars to skill list</a>
+          <div class="family-stars" id="family-stars"></div>
+          <ul class="legend" id="family-legend" aria-label="Stage symbols"></ul>
+          <div class="member-list" id="member-list" tabindex="-1"></div>
+          <details class="rule">
+            <summary>Inspect completion rule</summary>
+            <div id="rule"></div>
+          </details>
+          <p class="fine">Draft membership and example rules only. Qualified coach and curriculum review must approve content before any live athlete view.</p>
+        </section>
+      </div>
+
+      <div id="sky-unavailable" class="panel notice" hidden>
+        <p class="kicker">Rec · not available</p>
+        <h2 id="sky-unavailable-title" tabindex="-1">Rec sets are not reviewed</h2>
+        <p>The draft sets are Competitive-only. Rec must have its own reviewed membership; filtering the Competitive sets would be wrong.</p>
+        <button class="button primary" type="button" data-action="go-list">Open the Rec list</button>
+      </div>
+    </div>
+
+    <div id="catalog-view" hidden>
+      <section aria-labelledby="catalog-title">
+        <div class="catalog-head">
+          <p class="kicker">Whole event</p>
+          <h2 id="catalog-title" tabindex="-1">Floor catalog</h2>
+          <p class="panel-help" id="catalog-note"></p>
+        </div>
+        <div class="search-row">
+          <label for="skill-search">Search skills</label>
+          <input id="skill-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search Floor skills" aria-describedby="search-hint search-status">
+          <p class="search-hint" id="search-hint">Name, category or where it counts. The list is a complete, non-spatial alternative to the sky.</p>
+          <p class="search-status" id="search-status"></p>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="Filter skills">
+          <button type="button" data-filter="all" aria-pressed="true">All skills</button>
+          <button type="button" data-filter="target" id="filter-target" aria-pressed="false">Counts at 3N</button>
+          <button type="button" data-filter="focus" id="filter-focus" aria-pressed="false">Coach focus</button>
+          <button type="button" data-filter="notstarted" aria-pressed="false">Not started</button>
+        </div>
+        <p class="filter-note" id="filter-note"></p>
+        <div id="catalog-groups"></div>
+        <div class="empty" id="catalog-empty" hidden>
+          <p>No skills match.</p>
+          <button class="button secondary" type="button" data-action="clear">Clear search and filters</button>
+        </div>
+      </section>
+    </div>
+
+    <section id="detail" class="panel detail" hidden aria-labelledby="detail-title"></section>
+
+    <section class="awards" id="awards-section" aria-labelledby="awards-title">
+      <div class="section-head">
+        <div><p class="kicker">Example lifecycle</p><h2 id="awards-title">Celebrations</h2></div>
+        <p class="panel-meta">Static gallery · no production history</p>
+      </div>
+      <div id="awards"></div>
+    </section>
+    </div>
+
+    <details class="notes">
+      <summary>What this sandbox demonstrates — and what it does not</summary>
+      <div class="notes-grid">
+        <div>
+          <h3>Try these routes</h3>
+          <ol>
+            <li><strong>Universe → Floor.</strong> Choose the Floor planet and check the pilot status, athlete card and evidence boundary. The Floor sky is the evidence-rich path.</li>
+            <li>In <strong>Sky</strong>, choose a set, then open a skill from its star or full-name list row. Check the “Also in…” tag and confirm the same stage appears in every set.</li>
+            <li>Switch to <strong>List</strong>, search “handspring”, open a result, then use <strong>Open in List</strong> to return to the row.</li>
+            <li><strong>Universe → Vault.</strong> Check the draft six-set preview and the 4N level fixture. Use <strong>Open Front handspring 4N</strong> and return to the preview.</li>
+            <li><strong>Universe → Pommel, Rings, P-Bars or High Bar.</strong> Check the draft set cards and the “no athlete evidence” boundary; return to Universe.</li>
+            <li>In the Floor scenario’s <strong>Celebrations</strong>, simulate a withdrawal. Check the ring, the set outline, the current count and the retained award; then re-sign and confirm no duplicate award.</li>
+            <li>Try <strong>Rec</strong> and <strong>no verified target</strong>. Front Springs deliberately shows “Count not verified” because it has no approved rule.</li>
+            <li>Repeat with the keyboard only, then with reduced motion enabled.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>Not verified here</h3>
+          <ul>
+            <li>Only Floor has athlete assessments, completion rules and awards. Vault has a 4N level fixture. Pommel, Rings, P-Bars and High Bar are draft set previews with no member rows, counts or awards.</li>
+            <li>Set membership is the unreviewed 48-set draft, not coach-approved taxonomy.</li>
+            <li>Completion rules, awards, assessments, dates, coach notes and “With coach” markers are fictional examples.</li>
+            <li>The sandbox does not run the checklist solver, sign or revoke real progress, or persist anything.</li>
+            <li>No screen-reader, contrast, low-power device or browser-matrix testing has been recorded yet.</li>
+            <li>No production history, migration, authorization or curriculum rule is implemented or implied.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="fine">Read the <a href="../../architecture/2026-12-06-constellation-catalog-assessment.md">architectural assessment</a>, the <a href="../../curriculum-and-evidence.md#ring-gate">ring gate</a>, and the <a href="README.md">prototype notes</a>. This is a design study, not a build order.</p>
+    </details>
+  </main>
+
+  <footer class="footer">
+    <div class="shell">
+      <p><strong>Prototype only.</strong> Gymnastics Universe · Study 02 · 6 Dec 2026. Fictional athlete and synthetic evidence. Floor is the evidence-rich pilot; Vault has a level fixture; other event skies are draft membership previews. No production imports, external network requests, persistence or deployment. Content is unapproved; set membership, rules and safety markers require qualified review.</p>
+      <p><a href="../../README.md">Product design workspace</a> · <a href="../../decisions/2026-12-05-initial-register.md">Decision register</a> · <a href="README.md">Prototype notes</a></p>
+    </div>
+  </footer>
+
+  <div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
